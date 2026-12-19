@@ -51,6 +51,7 @@ func New(storesFile, productsFile string) (*Tracker, error) {
 		storeRetries: make(map[int]int),
 		waitTime:     1,
 	}
+	t.config.RequestDelay = tracker.DefaultVADelay
 
 	// Load stores
 	if err := t.loadStores(storesFile); err != nil {
@@ -97,6 +98,18 @@ func (t *Tracker) Name() string {
 	return "VA ABC"
 }
 
+// SetRequestDelay sets the minimum time between request starts.
+func (t *Tracker) SetRequestDelay(d time.Duration) error {
+	if err := tracker.ValidateRequestDelay(d); err != nil {
+		return err
+	}
+	t.config.RequestDelay = d
+	return nil
+}
+
+// RequestDelay returns the minimum time between request starts.
+func (t *Tracker) RequestDelay() time.Duration { return t.config.RequestDelay }
+
 // ProductCodes returns the list of product codes
 func (t *Tracker) ProductCodes() []string {
 	codes := make([]string, 0, len(t.products))
@@ -126,11 +139,9 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 		}
 	}
 
+	pacer := tracker.NewPacer(t.config.RequestDelay)
 	for h := 0; h < len(t.stores); h++ {
-		// Sleep before each request except the first
-		if h > 0 {
-			time.Sleep(t.config.BaseDelay)
-		}
+		pacer.Wait()
 
 		client := tracker.NewHTTPClient(t.config.Timeout)
 		req, err := http.NewRequest("GET", "https://www.abc.virginia.gov/webapi/inventory/mystore", nil)

@@ -79,13 +79,28 @@ func New(productsFile string) (*Tracker, error) {
 
 	client := tracker.NewHTTPClient(30 * time.Second)
 
-	return &Tracker{
+	t := &Tracker{
 		config:          tracker.DefaultConfig(),
 		products:        products,
 		productsToTrack: nil, // nil means track all products
 		client:          client,
-	}, nil
+	}
+	t.config.RequestDelay = tracker.DefaultWakeDelay
+	return t, nil
 }
+
+// SetRequestDelay sets the minimum time between request starts. Searches
+// run in parallel but share this one limit.
+func (t *Tracker) SetRequestDelay(d time.Duration) error {
+	if err := tracker.ValidateRequestDelay(d); err != nil {
+		return err
+	}
+	t.config.RequestDelay = d
+	return nil
+}
+
+// RequestDelay returns the minimum time between request starts.
+func (t *Tracker) RequestDelay() time.Duration { return t.config.RequestDelay }
 
 // SetProductsToTrack sets specific products to track (by NC Code)
 // Calling this with nil or an empty slice selects no products. A new tracker
@@ -146,9 +161,12 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 	// Create buffered channel for results
 	results := make(chan result, productsToSearch)
 
-	// Limit concurrent requests to avoid overwhelming the server and prevent 429 errors
+	// Up to 3 searches are in flight so one slow response does not stall the
+	// run, but all of them share one pacer: request starts stay at least
+	// RequestDelay apart however many workers there are.
 	const maxConcurrent = 3
 	semaphore := make(chan struct{}, maxConcurrent)
+	pacer := tracker.NewPacer(t.config.RequestDelay)
 
 	// Search by NC Code for each product concurrently
 	for ncCode, product := range t.products {
@@ -165,8 +183,7 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 		go func() {
 			defer func() { <-semaphore }() // release semaphore
 
-			// Rate limiting: 1 second delay per request to avoid 429 errors
-			time.Sleep(1000 * time.Millisecond)
+			pacer.Wait()
 
 			items, err := t.searchProduct(ncCode, product)
 			if err != nil {
