@@ -30,6 +30,11 @@ jobs:
         with:
           workflow: inventory-refresh.yml
           workflow_conclusion: success
+          # Only use inventory produced by the reviewed code on main, never by runs
+          # from other branches or forks. (allow_forks already defaults to false;
+          # set it explicitly so a future default change cannot widen this.)
+          branch: main
+          allow_forks: false
           name_is_regexp: true
           name: inventory-.*
           path: .
