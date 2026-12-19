@@ -1,3 +1,6 @@
+# Hostnames are ${ES_HOST} / ${KIBANA_HOST} placeholders. Apply with:
+#   ES_HOST=es.yourdomain.com KIBANA_HOST=kibana.yourdomain.com \
+#     envsubst '$ES_HOST $KIBANA_HOST' < k8s/ingress-kibana.yml | kubectl apply -f -
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -7,7 +10,7 @@ metadata:
   namespace: bourbontracker
 spec:
   rules:
-  - host: kibana.example.com
+  - host: ${KIBANA_HOST}
     http:
       paths:
       - path: /
@@ -19,5 +22,5 @@ spec:
               number: 5601
   tls: # < placing a host in the TLS config will indicate a certificate should be created
   - hosts:
-    - kibana.example.com
+    - ${KIBANA_HOST}
     secretName: ingress-kibana-cert # < cert-manager will store the created certificate in this secret.

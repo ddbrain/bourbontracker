@@ -1,3 +1,6 @@
+# Hostnames are ${ES_HOST} / ${KIBANA_HOST} placeholders. Apply with:
+#   ES_HOST=es.yourdomain.com KIBANA_HOST=kibana.yourdomain.com \
+#     envsubst '$ES_HOST $KIBANA_HOST' < k8s/kibana.yml | kubectl apply -f -
 apiVersion: kibana.k8s.elastic.co/v1
 kind: Kibana
 metadata:
@@ -9,7 +12,7 @@ spec:
   elasticsearchRef:
     name: "bourbontracker"
   config:
-    server.publicBaseUrl: "https://kibana.example.com"
+    server.publicBaseUrl: "https://${KIBANA_HOST}"
   #http:
   #  service:
   #    spec:
