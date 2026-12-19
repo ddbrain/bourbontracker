@@ -39,7 +39,7 @@ func TestLoadExistingInventoryUsesActiveFilename(t *testing.T) {
 
 func TestProductFreshnessSelection(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "products.json")
-	writeFile(t, path, `[{"nc_code":"A","brand_name":"Fixture","listing_type":"Listed"}]`)
+	writeFile(t, path, `[{"nc_code":"00001","brand_name":"Fixture","listing_type":"Listed"}]`)
 	tr, err := wake.New(path)
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestProductFreshnessSelection(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var existing []tracker.InventoryItem
 			if tc.present {
-				existing = []tracker.InventoryItem{{ProductID: "A", State: "NC", County: "Wake", ListingType: tc.listing, Timestamp: time.Now().Add(-tc.age)}}
+				existing = []tracker.InventoryItem{{ProductID: "00001", State: "NC", County: "Wake", ListingType: tc.listing, Timestamp: time.Now().Add(-tc.age)}}
 			}
 			if got := getProductsNeedingUpdate(tr, existing); (len(got) > 0) != tc.update {
 				t.Fatalf("selection=%v expected update=%v", got, tc.update)

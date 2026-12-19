@@ -12,18 +12,9 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/ddbrain/bourbontracker/pkg/nc/wake"
 	"github.com/ddbrain/bourbontracker/pkg/tracker"
 )
-
-// NCProduct represents a product from NC ABC warehouse
-type NCProduct struct {
-	NCCode      string `json:"nc_code"`
-	BrandName   string `json:"brand_name"`
-	ListingType string `json:"listing_type"`
-	Size        string `json:"size"`
-	Available   int    `json:"total_available"`
-	Supplier    string `json:"supplier,omitempty"`
-}
 
 var (
 	outputFile = flag.String("output", "nc-products.json", "Output JSON file")
@@ -86,13 +77,13 @@ func main() {
 	}
 }
 
-func parseStockPage(html string) ([]NCProduct, error) {
+func parseStockPage(html string) ([]wake.NCProduct, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse HTML: %w", err)
 	}
 
-	var products []NCProduct
+	var products []wake.NCProduct
 
 	// Find the stock table and parse rows
 	doc.Find("table tbody tr").Each(func(i int, row *goquery.Selection) {
@@ -101,13 +92,15 @@ func parseStockPage(html string) ([]NCProduct, error) {
 			return // Skip rows without enough columns
 		}
 
-		// Extract data from columns
-		ncCode := strings.TrimSpace(cols.Eq(0).Text())
-		brandName := strings.TrimSpace(cols.Eq(1).Text())
-		listingType := strings.TrimSpace(cols.Eq(2).Text())
-		availableText := strings.TrimSpace(cols.Eq(3).Text())
-		size := strings.TrimSpace(cols.Eq(4).Text())
-		supplier := strings.TrimSpace(cols.Eq(6).Text())
+		// Extract data from columns. Every cell comes from abc2.nc.gov, so text is
+		// sanitized and each row is validated before it can reach nc-products.json.
+		cell := func(i int) string { return tracker.SanitizeText(cols.Eq(i).Text(), tracker.MaxTextRunes) }
+		ncCode := cell(0)
+		brandName := cell(1)
+		listingType := cell(2)
+		availableText := cell(3)
+		size := cell(4)
+		supplier := cell(6)
 
 		// Parse available quantity
 		available := 0
@@ -120,7 +113,7 @@ func parseStockPage(html string) ([]NCProduct, error) {
 			return
 		}
 
-		product := NCProduct{
+		product := wake.NCProduct{
 			NCCode:      ncCode,
 			BrandName:   brandName,
 			ListingType: listingType,
@@ -129,14 +122,19 @@ func parseStockPage(html string) ([]NCProduct, error) {
 			Supplier:    supplier,
 		}
 
+		if err := wake.ValidateProduct(product); err != nil {
+			fmt.Fprintf(os.Stderr, "Skipping row %d: %v\n", i, err)
+			return
+		}
+
 		products = append(products, product)
 	})
 
 	return products, nil
 }
 
-func filterProducts(products []NCProduct) []NCProduct {
-	var filtered []NCProduct
+func filterProducts(products []wake.NCProduct) []wake.NCProduct {
+	var filtered []wake.NCProduct
 
 	for _, p := range products {
 		// Filter by listing type if specified

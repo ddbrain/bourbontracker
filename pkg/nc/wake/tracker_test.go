@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -164,5 +165,31 @@ func TestUntrustedStoreRecordsAreDropped(t *testing.T) {
 	}
 	if got.ProductName != "Blanton'salert(1)[31m" {
 		t.Fatalf("product name not sanitized: %q", got.ProductName)
+	}
+}
+
+func TestNewRejectsInvalidProductEntries(t *testing.T) {
+	for name, entry := range map[string]string{
+		"non-numeric code": `{"nc_code":"__proto__","brand_name":"x","listing_type":"Listed"}`,
+		"markup in code":   `{"nc_code":"<img src=x>","brand_name":"x","listing_type":"Listed"}`,
+		"empty code":       `{"nc_code":"","brand_name":"x","listing_type":"Listed"}`,
+		"unknown listing":  `{"nc_code":"00026","brand_name":"x","listing_type":"<b>Rare</b>"}`,
+		"missing listing":  `{"nc_code":"00026","brand_name":"x"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "nc-products.json")
+			if err := os.WriteFile(path, []byte("["+entry+"]"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := New(path); err == nil {
+				t.Fatal("invalid product entry was accepted")
+			}
+		})
+	}
+}
+
+func TestCheckedInProductListIsValid(t *testing.T) {
+	if _, err := New("../../../nc-products.json"); err != nil {
+		t.Fatal(err)
 	}
 }

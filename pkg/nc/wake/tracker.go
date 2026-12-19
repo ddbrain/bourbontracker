@@ -26,6 +26,26 @@ type NCProduct struct {
 	Supplier    string `json:"supplier,omitempty"`
 }
 
+// ncCodePattern matches NC ABC product codes (PLUs), which are numeric.
+var ncCodePattern = regexp.MustCompile(`^[0-9]{1,10}$`)
+
+// ValidListingTypes are the NC ABC listing types the UI and alert filters understand.
+var ValidListingTypes = map[string]bool{
+	"Listed": true, "Limited": true, "Allocation": true, "Barrel": true, "Christmas": true,
+}
+
+// ValidateProduct checks a product-list entry. Codes are sent to wakeabc.com
+// and published as product IDs, so they must be plain NC ABC codes.
+func ValidateProduct(p NCProduct) error {
+	if !ncCodePattern.MatchString(p.NCCode) {
+		return fmt.Errorf("invalid nc_code %q", p.NCCode)
+	}
+	if !ValidListingTypes[p.ListingType] {
+		return fmt.Errorf("product %s has unknown listing_type %q", p.NCCode, p.ListingType)
+	}
+	return nil
+}
+
 // Tracker implements the tracker.Tracker interface for Wake County, NC ABC
 type Tracker struct {
 	config          tracker.Config
@@ -51,6 +71,9 @@ func New(productsFile string) (*Tracker, error) {
 	// Create map for quick lookup
 	products := make(map[string]NCProduct)
 	for _, p := range productList {
+		if err := ValidateProduct(p); err != nil {
+			return nil, fmt.Errorf("invalid entry in %s: %w", productsFile, err)
+		}
 		products[p.NCCode] = p
 	}
 
