@@ -23,6 +23,8 @@ var (
 	outputNCFile   = flag.String("output-nc", "inventory-nc.json", "Path to NC output JSON file")
 	enableVA       = flag.Bool("va", true, "Enable Virginia ABC tracker")
 	enableWake     = flag.Bool("wake", false, "Enable Wake County NC tracker")
+	vaDelay        = flag.Duration("va-delay", tracker.DefaultVADelay, "Minimum time between VA ABC request starts, e.g. 750ms or 2s (minimum 100ms)")
+	wakeDelay      = flag.Duration("wake-delay", tracker.DefaultWakeDelay, "Minimum time between wakeabc.com request starts, e.g. 1s (minimum 100ms)")
 	showReport     = flag.Bool("report", false, "Print a text report of the inventory files (with -va=false and no -wake, makes no network requests)")
 	reportProduct  = flag.String("report-product", "", "Report only products whose name or ID contains this text (case-insensitive)")
 	reportListing  = flag.String("report-listing", "", "Report only this NC listing type, e.g. Allocation (excludes VA)")
@@ -46,10 +48,14 @@ func main() {
 		if err != nil {
 			log.Fatalf("Failed to initialize VA ABC tracker: %v", err)
 		}
+		if err := va.SetRequestDelay(*vaDelay); err != nil {
+			log.Fatalf("Invalid -va-delay: %v", err)
+		}
 
 		fmt.Fprintf(os.Stderr, "Running %s tracker...\n", va.Name())
 		fmt.Fprintf(os.Stderr, "  Stores: %d\n", va.StoreCount())
 		fmt.Fprintf(os.Stderr, "  Products: %d\n", len(va.ProductCodes()))
+		fmt.Fprintf(os.Stderr, "  Request delay: %v\n", va.RequestDelay())
 
 		startTime := time.Now()
 		items, err := va.Track()
@@ -82,6 +88,9 @@ func main() {
 		if err != nil {
 			log.Fatalf("Failed to initialize Wake County tracker: %v", err)
 		}
+		if err := wakeTracker.SetRequestDelay(*wakeDelay); err != nil {
+			log.Fatalf("Invalid -wake-delay: %v", err)
+		}
 
 		// Determine which products need updating based on age and listing type
 		productsToUpdate := getProductsNeedingUpdate(wakeTracker, existingNCInventory)
@@ -90,6 +99,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Running %s tracker...\n", wakeTracker.Name())
 		fmt.Fprintf(os.Stderr, "  Stores: %d\n", wakeTracker.StoreCount())
 		fmt.Fprintf(os.Stderr, "  Products: %d (updating %d)\n", len(wakeTracker.ProductCodes()), len(productsToUpdate))
+		fmt.Fprintf(os.Stderr, "  Request delay: %v\n", wakeTracker.RequestDelay())
 
 		startTime := time.Now()
 		items, err := wakeTracker.Track()
