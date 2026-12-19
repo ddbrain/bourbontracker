@@ -184,17 +184,24 @@ jobs:
           echo "✓ Tracker binary is executable (full inventory run happens in Cloudflare deployment)"
 
       - name: Validate OCI labels
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
           IMAGE_TAG=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)
-          echo "Checking OCI labels..."
+          echo "Checking OCI labels for $PLATFORM..."
 
-          # Extract and verify labels
-          docker inspect $IMAGE_TAG --format='{{json .Config.Labels}}' | jq -e '
+          # Read the labels of this platform's image config from the registry.
+          # `docker inspect <tag>` resolves the runner's own platform (amd64), which
+          # the arm64 job never pulled, so it returned no labels there.
+          LABELS=$(docker buildx imagetools inspect "$IMAGE_TAG" \
+            --format "{{json (index .Image \"$PLATFORM\").Config.Labels}}") \
+            || { echo "✗ Could not read $PLATFORM image labels from the registry"; exit 1; }
+          echo "$LABELS" | jq -e '
             .["org.opencontainers.image.source"] and
             .["org.opencontainers.image.revision"] and
             .["org.opencontainers.image.licenses"] and
             .["org.opencontainers.image.title"]
-          ' || (echo "✗ Required OCI labels missing" && exit 1)
+          ' > /dev/null || (echo "✗ Required OCI labels missing" && exit 1)
 
           echo "✓ All required OCI labels present"
-          docker inspect $IMAGE_TAG --format='{{json .Config.Labels}}' | jq
+          echo "$LABELS" | jq
