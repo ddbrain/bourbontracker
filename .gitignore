@@ -20,6 +20,8 @@
 /alerter
 inventory.json
 inventory-test.json
+inventory-va.json
+inventory-nc.json
 *.previous
 
 # Alert system
