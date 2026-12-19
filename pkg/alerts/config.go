@@ -67,7 +67,7 @@ func validateEmail(email string) error {
 	// Basic email validation regex
 	emailRegex := regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
 	if !emailRegex.MatchString(email) {
-		return fmt.Errorf("invalid email format: %s", email)
+		return fmt.Errorf("invalid email format: %s", MaskEmail(email))
 	}
 
 	return nil

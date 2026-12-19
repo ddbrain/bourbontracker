@@ -92,10 +92,10 @@ func (m *Mailer) SendAlert(subscriber Subscriber, items []tracker.InventoryItem)
 
 	// Send via Mailgun
 	if err := m.send(subscriber.Email, subject, htmlBody, textBody); err != nil {
-		return fmt.Errorf("failed to send email to %s: %w", subscriber.Email, err)
+		return fmt.Errorf("failed to send email: %w", redactEmail(err, subscriber.Email))
 	}
 
-	log.Printf("Sent alert to %s (%d items)", subscriber.Email, len(items))
+	log.Printf("Sent alert to subscriber %s (%d items)", subscriber.ID, len(items))
 	return nil
 }
 
@@ -111,7 +111,7 @@ func (m *Mailer) SendAlertBatch(subscribers []Subscriber, itemsPerSubscriber map
 		}
 
 		if err := m.SendAlert(sub, items); err != nil {
-			log.Printf("ERROR: Failed to send alert to %s: %v", sub.Email, err)
+			log.Printf("ERROR: Failed to send alert to subscriber %s: %v", sub.ID, err)
 			errorCount++
 			continue
 		}

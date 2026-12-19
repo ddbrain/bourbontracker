@@ -100,7 +100,7 @@ func main() {
 				continue
 			}
 
-			fmt.Printf("\n--- Email for %s (%s) ---\n", sub.ID, sub.Email)
+			fmt.Printf("\n--- Email for %s (%s) ---\n", sub.ID, alerts.MaskEmail(sub.Email))
 			fmt.Printf("Subject: Cask Watch Alert: %d New Allocation Item%s\n",
 				len(items), pluralize(len(items)))
 			fmt.Printf("Items:\n")
