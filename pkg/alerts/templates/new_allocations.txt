@@ -21,7 +21,7 @@ We detected {{.TotalChanges}} new allocation item{{if ne .TotalChanges 1}}s{{end
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 View the full inventory map at:
-https://caskwatch.com
+https://example.com
 
 To modify your alert preferences, update your subscription configuration.
 

@@ -252,5 +252,5 @@ if *enableYourTracker {
 
 - Cloudflare deployment runs every 6 hours (cron: `0 */6 * * *`)
 - Check status: `gh run list --workflow="Deploy to Cloudflare Pages"`
-- Live site: https://caskwatch.com
+- Live site: https://example.com (placeholder; set to your deployment URL)
 - GitHub Container Registry: `ghcr.io/ddbrain/bourbontracker`
