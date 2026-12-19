@@ -8,6 +8,7 @@ on:
     paths:
       - 'index.html'
       - 'app.js'
+      - '_headers'
       - 'favicon.svg'
       - 'logo-icon.svg'
       - '.github/workflows/deploy-cloudflare.yml'
@@ -61,7 +62,7 @@ jobs:
           fi
           mkdir -p deploy
           # Copy static files
-          cp app.js inventory-va.json inventory-nc.json favicon.svg social-preview.svg deploy/
+          cp app.js _headers inventory-va.json inventory-nc.json favicon.svg social-preview.svg deploy/
           cp logo*.svg deploy/
           # Write the key into the google-maps-api-key meta tag (no inline script, so
           # the page's CSP can forbid them) and drop the local-only config.js tag.

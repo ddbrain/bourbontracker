@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <!-- Content-Security-Policy: only same-origin scripts (app.js, config.js) and Google Maps may run;
+         inline scripts and event handler attributes are blocked. Hosts follow Google's Maps JavaScript API
+         CSP allowlist, plus ipapi.co for region detection. Kept in a meta tag so it also applies when the
+         page is served locally; _headers adds the protections a meta tag cannot (e.g. frame-ancestors). -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://*.googleapis.com https://*.gstatic.com *.google.com https://*.ggpht.com *.googleusercontent.com blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com *.google.com *.googleusercontent.com; font-src https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com *.google.com https://*.gstatic.com https://ipapi.co data: blob:; frame-src *.google.com; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#2c3e50">
     <!-- Filled in by the deploy workflow; empty for local development. -->
