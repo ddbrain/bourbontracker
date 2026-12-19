@@ -19,7 +19,8 @@ import (
 type Tracker struct {
 	config       tracker.Config
 	stores       []string
-	products     map[string]string
+	products     map[string]Product // active products by code
+	retired      int                // retired products skipped on pulls
 	storeRetries map[int]int
 	waitTime     int
 	batchSize    int // product codes per request; 0 means DefaultBatchSize
@@ -92,16 +93,26 @@ func (t *Tracker) loadStores(filename string) error {
 	return scanner.Err()
 }
 
-// loadProducts reads the product list from a JSON file
+// loadProducts reads the product list. Retired products are counted but
+// never requested.
 func (t *Tracker) loadProducts(filename string) error {
-	file, err := os.Open(filename)
+	products, err := LoadProducts(filename)
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-
-	return json.NewDecoder(file).Decode(&t.products)
+	t.products = make(map[string]Product, len(products))
+	for _, p := range products {
+		if p.Retired() {
+			t.retired++
+			continue
+		}
+		t.products[p.Code] = p
+	}
+	return nil
 }
+
+// RetiredCount is the number of retired products skipped on pulls.
+func (t *Tracker) RetiredCount() int { return t.retired }
 
 // Name returns the tracker name
 func (t *Tracker) Name() string {
@@ -250,7 +261,7 @@ func (t *Tracker) convert(h int, pIn payloadIn) []tracker.InventoryItem {
 		if p.StoreInfo.Quantity <= 0 {
 			continue // Skip items with no quantity
 		}
-		name, requested := t.products[p.ProductID]
+		product, requested := t.products[p.ProductID]
 		if !requested {
 			fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned unrequested product %q for store %s; dropping it\n", p.ProductID, t.stores[h])
 			continue
@@ -267,7 +278,7 @@ func (t *Tracker) convert(h int, pIn payloadIn) []tracker.InventoryItem {
 		storeID, _ := strconv.Atoi(t.stores[h])
 		items = append(items, tracker.InventoryItem{
 			Timestamp:   time.Now(),
-			ProductName: tracker.NormalizeProductName(name),
+			ProductName: tracker.NormalizeProductName(product.Name),
 			ProductID:   p.ProductID,
 			Location: tracker.Location{
 				Latitude:  p.StoreInfo.Latitude,
@@ -278,6 +289,8 @@ func (t *Tracker) convert(h int, pIn payloadIn) []tracker.InventoryItem {
 			StoreURL: fmt.Sprintf("https://www.abc.virginia.gov/stores/store-%d", storeID),
 			State:    "VA",
 			County:   "",
+			Size:     product.Size,
+			Category: product.Category,
 		})
 	}
 	return items

@@ -172,7 +172,7 @@ func stubHTTP(t *testing.T, f stubTransport) {
 
 func testTracker(stores []string) *Tracker {
 	// Zero delay/backoff makes the real retry loop fast in offline tests.
-	return &Tracker{config: tracker.Config{MaxRetries: 5}, stores: stores, products: map[string]string{"P": "Fixture"}, storeRetries: map[int]int{}}
+	return &Tracker{config: tracker.Config{MaxRetries: 5}, stores: stores, products: map[string]Product{"P": {Code: "P", Name: "Fixture"}}, storeRetries: map[int]int{}}
 }
 
 func response(status int, body string) *http.Response {
@@ -224,7 +224,7 @@ func TestRequestDelaySpacesStoreRequests(t *testing.T) {
 func TestRequestDelayDefaultsAndValidation(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(dir+"/stores", []byte("1\n"), 0o600)
-	os.WriteFile(dir+"/products.json", []byte(`{"P":"Fixture"}`), 0o600)
+	os.WriteFile(dir+"/products.json", []byte(`{"000001":"Fixture"}`), 0o600)
 	tr, err := New(dir+"/stores", dir+"/products.json")
 	if err != nil {
 		t.Fatal(err)
@@ -240,9 +240,10 @@ func TestRequestDelayDefaultsAndValidation(t *testing.T) {
 // batchTracker returns a tracker for the given stores with n product codes.
 func batchTracker(stores []string, n int) *Tracker {
 	tr := testTracker(stores)
-	tr.products = map[string]string{}
+	tr.products = map[string]Product{}
 	for i := 0; i < n; i++ {
-		tr.products[fmt.Sprintf("%06d", i)] = fmt.Sprintf("Product %d", i)
+		code := fmt.Sprintf("%06d", i)
+		tr.products[code] = Product{Code: code, Name: fmt.Sprintf("Product %d", i)}
 	}
 	return tr
 }

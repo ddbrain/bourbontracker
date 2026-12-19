@@ -211,7 +211,7 @@ func TestNonexistentVAStoreDoesNotBlockWakeCLI(t *testing.T) {
 				if r.URL.Query().Get("storeNumbers") == "78" {
 					status, body = 400, "No Store exists for store number &#39;078&#39;"
 				} else {
-					body = `{"products":[{"productId":"P","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":7,"storeId":32}}]}`
+					body = `{"products":[{"productId":"000001","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":7,"storeId":32}}]}`
 				}
 			}
 			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
@@ -223,9 +223,9 @@ func TestNonexistentVAStoreDoesNotBlockWakeCLI(t *testing.T) {
 
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "stores"), "78\n32\n")
-	writeFile(t, filepath.Join(dir, "products.json"), `{"P":"Fixture"}`)
+	writeFile(t, filepath.Join(dir, "products.json"), `{"000001":"Fixture"}`)
 	writeFile(t, filepath.Join(dir, "nc-products.json"), `[{"nc_code":"00026","brand_name":"Fixture","listing_type":"Listed"}]`)
-	writeFile(t, filepath.Join(dir, "inventory-va.json"), `[{"bt.productId":"P","bt.state":"VA","bt.storeId":"78","bt.quantity":5}]`)
+	writeFile(t, filepath.Join(dir, "inventory-va.json"), `[{"bt.productId":"000001","bt.state":"VA","bt.storeId":"78","bt.quantity":5}]`)
 	writeFile(t, filepath.Join(dir, "inventory-nc.json"), `[{"bt.productId":"00026","bt.state":"NC","bt.county":"Wake","bt.quantity":7,"@timestamp":"2020-01-01T00:00:00Z"}]`)
 	cmd := exec.Command(os.Args[0], "-test.run=^TestNonexistentVAStoreDoesNotBlockWakeCLI$")
 	cmd.Env = append(os.Environ(), "TRACKER_TEST_MISSING_VA_STORE="+dir)
