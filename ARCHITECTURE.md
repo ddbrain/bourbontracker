@@ -218,7 +218,10 @@ type Config struct {
 - **Error Handling:** Skip problematic stores, don't fail entirely
 - **Logging:** Output progress to stderr, results to stdout
 
-## Deployment Pipeline
+## Deployment Pipeline (disabled in this fork)
+
+This fork runs locally only. The workflows below are inherited from upstream and are
+**disabled**; they are described for reference. CI (`main.yml`) only runs tests.
 
 **Inventory Refresh Workflow**:
 1. Runs on schedule (every 6 hours) or manual trigger
@@ -235,7 +238,7 @@ type Config struct {
 **Key Files**:
 - `.github/workflows/inventory-refresh.yml`: Inventory refresh + alerts workflow
 - `.github/workflows/deploy-cloudflare.yml`: Frontend deploy workflow
-- `.github/workflows/main.yml`: Docker build/test CI pipeline
+- `.github/workflows/main.yml`: CI (Go and UI tests only; no Docker images)
 
 ## Output Format
 

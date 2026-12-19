@@ -7,8 +7,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Cask Watch** is a multi-state spirits inventory tracker that monitors rare bourbon availability across ABC stores. It features:
 - Go-based tracker querying multiple state/county APIs (Virginia ABC + Wake County NC)
 - JSON output consumed by an interactive Google Maps visualization
-- Automated deployment to Cloudflare Pages with OAuth protection
-- Docker support with multi-arch builds (amd64/arm64)
+- Run locally only (see "Local-Only Operation" below); optional local Docker build
+
+## Local-Only Operation
+
+This fork runs the tracker and map **locally only**. Nothing is deployed or published:
+- The `Deploy to Cloudflare Pages`, `Refresh Inventory` and `Release` workflows are disabled in GitHub and must not be enabled or triggered.
+- CI (`.github/workflows/main.yml`) only runs tests; it builds and publishes no Docker images.
+- Do not run the tracker in CI or trigger workflows that contact VA ABC or Wake ABC. Each local run makes ~381 VA ABC requests, so run it deliberately.
 
 ## Build & Run Commands
 
@@ -36,16 +42,16 @@ go build -o tracker ./cmd/tracker
 
 ### Docker
 
+Optional; no images are published, so build locally:
 ```bash
-# Build multi-arch image
-docker buildx build --platform linux/amd64,linux/arm64 -t bourbontracker .
+docker build -t bourbontracker .
 
 # Run (as non-root) and save inventory files to ./out
 mkdir -p out
-docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/ddbrain/bourbontracker:latest
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" bourbontracker
 
 # With custom flags
-docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/ddbrain/bourbontracker:latest -va -wake
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" bourbontracker -va -wake
 ```
 
 ### Web Visualization
@@ -57,15 +63,12 @@ python3 -m http.server 8000
 # Open http://localhost:8000 in browser
 ```
 
-### CI/CD
+### CI
+
+CI runs the Go tests (`go test -race ./...`) and the UI tests (`node --test 'test/**/*.test.cjs'`) on pushes and PRs to `main`. Check results with:
 
 ```bash
-# Trigger Cloudflare deployment manually
-gh workflow run "Deploy to Cloudflare Pages"
-
-# Check deployment status
-gh run list --workflow="Deploy to Cloudflare Pages" --limit 1
-gh run watch <run-id>
+gh run list --repo ddbrain/bourbontracker --workflow CI --limit 5
 ```
 
 ## Architecture
@@ -141,24 +144,9 @@ pkg/
 - `applyFilters()`: Combined region + product filtering logic
 - `NormalizeProductName()`: Must match Go implementation for consistency
 
-### Deployment Pipeline
+### Deployment Pipeline (disabled)
 
-**Automated Cloudflare Pages Deployment**:
-1. Runs on schedule (every 6 hours) or manual trigger
-2. Builds Go tracker binary
-3. Executes tracker to generate fresh `inventory.json`
-4. Injects Google Maps API key directly into HTML
-5. Deploys to Cloudflare Pages with OAuth protection
-
-**Key Files**:
-- `.github/workflows/deploy-cloudflare.yml`: Main deployment workflow
-- `.github/workflows/main.yml`: Docker build/test CI pipeline
-- `cloudflare/DEPLOYMENT.md`: OAuth setup instructions
-
-**Secrets Required** (GitHub Actions):
-- `CLOUDFLARE_API_TOKEN`
-- `CLOUDFLARE_ACCOUNT_ID`
-- `GOOGLE_MAPS_API_KEY`
+Inherited from upstream and **disabled** in this fork (local-only operation). `deploy-cloudflare.yml`, `inventory-refresh.yml` and `release.yml` remain for reference only; no deployment secrets are configured. Do not enable them.
 
 ## Adding a New State/County Tracker
 
@@ -207,10 +195,9 @@ if *enableYourTracker {
 
 ## Testing
 
-**No unit tests currently exist**. Testing is done via:
-- CI pipeline container validation (`.github/workflows/main.yml:78-162`)
-- Docker image tests verify binary exists and runs without errors
-- Manual testing via deployments
+- Go: `go test -race ./...` (offline; HTTP is stubbed, no requests reach VA ABC or Wake ABC). Covers tracker parsing, untrusted-input validation, the redirect policy, text sanitization and alert emails.
+- UI: `node --test 'test/**/*.test.cjs'` (Node built-ins only) exercises `app.js`, including XSS and prototype-pollution regressions, and checks `index.html` has no inline scripts.
+- Both run in CI on every push and PR to `main`.
 
 ## Git Conventions
 
@@ -251,7 +238,4 @@ if *enableYourTracker {
 
 ## Monitoring
 
-- Cloudflare deployment runs every 6 hours (cron: `0 */6 * * *`)
-- Check status: `gh run list --workflow="Deploy to Cloudflare Pages"`
-- Live site: https://example.com (placeholder; set to your deployment URL)
-- GitHub Container Registry: `ghcr.io/ddbrain/bourbontracker`
+Nothing is deployed, so there is nothing to monitor beyond CI results (see "CI" above).
