@@ -141,3 +141,28 @@ func productHTML(code, inventory string) string {
 func response(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}
 }
+
+func TestUntrustedStoreRecordsAreDropped(t *testing.T) {
+	page := `<div id="productSearchResults"><div class="wake-product">
+		<h4>Blantons<script>alert(1)</script>` + "\x1b[31m\u202e" + `</h4><small>PLU: 00026</small>
+		<div class="inventory-collapse"><ul>
+			<li><span class="address">7200 Sandy Fork Rd.<br/>Raleigh, NC 27609</span><span class="quantity">10 in stock</span></li>
+			<li><span class="address">1 Attacker Way<br/>Nowhere, NC 00000</span><span class="quantity">5 in stock</span></li>
+			<li><span class="address"><img src=x onerror=alert(1)></span><span class="quantity">5 in stock</span></li>
+			<li><span class="address">3320 Olympia Dr.<br/>Raleigh, NC 27603</span><span class="quantity">999999 in stock</span></li>
+		</ul></div></div></div>`
+	items, err := (&Tracker{}).parseSearchResults("00026", NCProduct{ListingType: "Allocation"}, page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("only the known store with a plausible quantity should survive, got %+v", items)
+	}
+	got := items[0]
+	if got.StoreID != "7200 Sandy Fork Rd. Raleigh, NC 27609" || got.Quantity != 10 || got.Location.Latitude == 0 {
+		t.Fatalf("unexpected surviving record %+v", got)
+	}
+	if got.ProductName != "Blanton'salert(1)[31m" {
+		t.Fatalf("product name not sanitized: %q", got.ProductName)
+	}
+}

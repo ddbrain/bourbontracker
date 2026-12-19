@@ -295,12 +295,19 @@ func (t *Tracker) parseSearchResults(ncCode string, product NCProduct, html stri
 				return
 			}
 
+			if quantity > tracker.MaxQuantity {
+				fmt.Fprintf(log.Writer(), "  WARNING: implausible quantity %d for product %s at %q; dropping it\n", quantity, ncCode, address)
+				return
+			}
 			if quantity > 0 {
-				// Get store coordinates
+				// Only publish stores in the geocoded store table. The address is scraped,
+				// so an unknown one may be a new store or injected content; either way it
+				// has no coordinates and would otherwise be published at (0, 0).
 				location, found := getStoreLocation(address)
 				if !found {
-					fmt.Fprintf(log.Writer(), "  WARNING: No coordinates found for address: %s\n", address)
-					fmt.Fprintf(log.Writer(), "  Run ./scripts/update-wake-geocoding.sh to update store coordinates\n")
+					fmt.Fprintf(log.Writer(), "  WARNING: unknown Wake store address %q for product %s; dropping it\n", address, ncCode)
+					fmt.Fprintf(log.Writer(), "  If this is a real store, run ./scripts/update-wake-geocoding.sh to add its coordinates\n")
+					return
 				}
 
 				// Extract street address for display (more readable than full address)
