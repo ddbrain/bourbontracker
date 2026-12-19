@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -249,5 +250,42 @@ func TestNonexistentVAStoreDoesNotBlockWakeCLI(t *testing.T) {
 	}
 	if string(ncData) != "[]" {
 		t.Fatalf("Wake refresh did not run and clear zero stock: %s output=%s", ncData, output)
+	}
+}
+
+func TestReportOnlyCLIMakesNoNetworkRequests(t *testing.T) {
+	if dir := os.Getenv("TRACKER_TEST_REPORT_DIR"); dir != "" {
+		*enableVA, *enableWake, *showReport = false, false, true
+		*outputVAFile, *outputNCFile = filepath.Join(dir, "inventory-va.json"), filepath.Join(dir, "missing-nc.json")
+		*reportProduct = os.Getenv("TRACKER_TEST_REPORT_PRODUCT")
+		http.DefaultTransport = stubTransport(func(r *http.Request) (*http.Response, error) {
+			fmt.Fprintf(os.Stderr, "UNEXPECTED REQUEST %s\n", r.URL)
+			os.Exit(3)
+			return nil, nil
+		})
+		os.Args = []string{"tracker"}
+		main()
+		return
+	}
+
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "inventory-va.json"), `[
+		{"bt.productName":"Blanton's Gold","bt.productId":"016850","bt.state":"VA","bt.storeId":"32","bt.quantity":4,"@timestamp":"2026-12-01T12:00:00Z"},
+		{"bt.productName":"Eagle Rare","bt.productId":"017766","bt.state":"VA","bt.storeId":"7","bt.quantity":1,"@timestamp":"2026-12-01T12:00:00Z"}]`)
+	for _, tc := range []struct{ filter, want, unwanted string }{
+		{"", "Blanton's Gold: 4 bottles at 1 store", "UNEXPECTED"},
+		{"eagle", "Eagle Rare: 1 bottle at 1 store", "Blanton"},
+	} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestReportOnlyCLIMakesNoNetworkRequests$")
+		cmd.Env = append(os.Environ(), "TRACKER_TEST_REPORT_DIR="+dir, "TRACKER_TEST_REPORT_PRODUCT="+tc.filter)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("report failed: err=%v output=%s", err, output)
+		}
+		out := string(output)
+		if !strings.Contains(out, tc.want) || strings.Contains(out, tc.unwanted) ||
+			!strings.Contains(out, "VA data: ") || !strings.Contains(out, "missing-nc.json not found") {
+			t.Fatalf("filter %q: unexpected report output:\n%s", tc.filter, out)
+		}
 	}
 }

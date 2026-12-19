@@ -33,8 +33,18 @@ go build -o tracker ./cmd/tracker
 # Run Wake County only
 ./tracker -va=false -wake
 
-# Custom output location
-./tracker -output my-inventory.json
+# Custom output locations
+./tracker -output-va my-va.json -output-nc my-nc.json
+
+# Print a text report after the run (no map needed)
+./tracker -report
+
+# Report on existing inventory files only: no network requests
+./tracker -va=false -report
+
+# Filter the report by product name/ID, or by NC listing type
+./tracker -va=false -report -report-product blanton
+./tracker -va=false -report -report-listing Allocation
 
 # Custom product/store lists (VA ABC only)
 ./tracker -products custom-products.json -stores custom-stores
@@ -96,6 +106,7 @@ type Tracker interface {
 ```
 pkg/
 ├── tracker/tracker.go          # Common interface + InventoryItem struct
+├── report/report.go            # Text report for -report (grouped by product)
 ├── va/abc/tracker.go           # VA ABC REST API implementation
 └── nc/wake/tracker.go          # Wake County HTML scraping implementation
 ```

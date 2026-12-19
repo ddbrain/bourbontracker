@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ddbrain/bourbontracker/pkg/nc/wake"
+	"github.com/ddbrain/bourbontracker/pkg/report"
 	"github.com/ddbrain/bourbontracker/pkg/tracker"
 	vaabc "github.com/ddbrain/bourbontracker/pkg/va/abc"
 )
@@ -22,6 +23,9 @@ var (
 	outputNCFile   = flag.String("output-nc", "inventory-nc.json", "Path to NC output JSON file")
 	enableVA       = flag.Bool("va", true, "Enable Virginia ABC tracker")
 	enableWake     = flag.Bool("wake", false, "Enable Wake County NC tracker")
+	showReport     = flag.Bool("report", false, "Print a text report of the inventory files (with -va=false and no -wake, makes no network requests)")
+	reportProduct  = flag.String("report-product", "", "Report only products whose name or ID contains this text (case-insensitive)")
+	reportListing  = flag.String("report-listing", "", "Report only this NC listing type, e.g. Allocation (excludes VA)")
 )
 
 type inventoryOutput struct {
@@ -111,7 +115,13 @@ func main() {
 	}
 
 	if !*enableVA && !*enableWake {
-		log.Fatal("No trackers enabled. Use -va or -wake flags.")
+		if *showReport {
+			if err := printReport(); err != nil {
+				log.Fatalf("Failed to print report: %v", err)
+			}
+			return
+		}
+		log.Fatal("No trackers enabled. Use -va or -wake flags, or -report to read existing files.")
 	}
 
 	fmt.Fprintf(os.Stderr, "\n")
@@ -123,6 +133,45 @@ func main() {
 	if *enableWake {
 		fmt.Fprintf(os.Stderr, "  NC: %d items\n", len(ncInventory))
 	}
+
+	if *showReport {
+		if err := printReport(); err != nil {
+			log.Fatalf("Failed to print report: %v", err)
+		}
+	}
+}
+
+// printReport reads the VA and NC inventory files, whether or not this run
+// refreshed them, and prints a report to stdout. A missing file is noted and
+// skipped; an unreadable or malformed one is an error.
+func printReport() error {
+	var all []tracker.InventoryItem
+	found := false
+	for _, src := range []struct{ label, path string }{{"VA", *outputVAFile}, {"NC", *outputNCFile}} {
+		data, err := os.ReadFile(src.path)
+		if os.IsNotExist(err) {
+			fmt.Fprintf(os.Stderr, "%s: %s not found, skipping\n", src.label, src.path)
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", src.path, err)
+		}
+		var items []tracker.InventoryItem
+		if err := json.Unmarshal(data, &items); err != nil {
+			return fmt.Errorf("parsing %s: %w", src.path, err)
+		}
+		found = true
+		updated := "unknown"
+		if newest := report.Newest(items); !newest.IsZero() {
+			updated = newest.Local().Format("2006-01-02 15:04 MST")
+		}
+		fmt.Printf("%s data: %s, %d items, newest %s\n", src.label, src.path, len(items), updated)
+		all = append(all, items...)
+	}
+	if !found {
+		return fmt.Errorf("no inventory files found (looked for %s and %s)", *outputVAFile, *outputNCFile)
+	}
+	return report.Write(os.Stdout, all, report.Options{Product: *reportProduct, Listing: *reportListing})
 }
 
 func writeInventory(output inventoryOutput) error {
