@@ -241,7 +241,7 @@ if *enableYourTracker {
 
 ## Dependencies
 
-- **Go**: 1.25
+- **Go**: 1.26
 - **goquery**: HTML parsing for Wake County scraper
 - **Google Maps JavaScript API**: Frontend visualization
 - **Cloudflare Pages**: Hosting with OAuth protection
