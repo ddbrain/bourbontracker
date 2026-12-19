@@ -54,9 +54,7 @@ func New(productsFile string) (*Tracker, error) {
 		products[p.NCCode] = p
 	}
 
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-	}
+	client := tracker.NewHTTPClient(30 * time.Second)
 
 	return &Tracker{
 		config:          tracker.DefaultConfig(),

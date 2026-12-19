@@ -132,7 +132,7 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 			time.Sleep(t.config.BaseDelay)
 		}
 
-		client := &http.Client{Timeout: t.config.Timeout}
+		client := tracker.NewHTTPClient(t.config.Timeout)
 		req, err := http.NewRequest("GET", "https://www.abc.virginia.gov/webapi/inventory/mystore", nil)
 		if err != nil {
 			return nil, err

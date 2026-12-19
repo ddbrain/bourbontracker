@@ -1,8 +1,12 @@
 package tracker
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"strings"
+	"time"
 )
 
 // Response size limits for upstream sites. Real responses are far smaller
@@ -24,4 +28,27 @@ func ReadLimited(r io.Reader, max int64) ([]byte, error) {
 		return nil, fmt.Errorf("response exceeds %d byte limit", max)
 	}
 	return body, nil
+}
+
+// maxRedirects caps redirect chains from upstream sites.
+const maxRedirects = 5
+
+// NewHTTPClient returns a client for querying an untrusted upstream site.
+// It follows redirects only to https URLs on the original host, so a
+// compromised or spoofed upstream cannot bounce the tracker to internal
+// addresses (such as cloud metadata endpoints) or downgrade it to plain http.
+// Transport is left nil so http.DefaultTransport (and test stubs of it) apply.
+func NewHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, CheckRedirect: sameHostHTTPSRedirect}
+}
+
+func sameHostHTTPSRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return errors.New("stopped after too many redirects")
+	}
+	if req.URL.Scheme != "https" || !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
+		// %q escapes control characters, so a hostile Location header cannot inject into logs.
+		return fmt.Errorf("refusing redirect from %s to %q", via[0].URL.Host, req.URL.Scheme+"://"+req.URL.Host)
+	}
+	return nil
 }

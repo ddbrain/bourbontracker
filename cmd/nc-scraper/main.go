@@ -36,7 +36,7 @@ func main() {
 
 	fmt.Fprintf(os.Stderr, "Fetching NC ABC warehouse stock data...\n")
 
-	client := &http.Client{Timeout: 2 * time.Minute}
+	client := tracker.NewHTTPClient(2 * time.Minute)
 	resp, err := client.Get("https://abc2.nc.gov/StoresBoards/Stocks")
 	if err != nil {
 		log.Fatalf("Failed to fetch stock page: %v", err)

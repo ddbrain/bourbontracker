@@ -107,7 +107,7 @@ func main() {
 			time.Sleep(baseDelay)
 		}
 
-		client := &http.Client{Timeout: 30 * time.Second}
+		client := tracker.NewHTTPClient(30 * time.Second)
 		req, err := http.NewRequest("GET", "https://www.abc.virginia.gov/webapi/inventory/mystore", nil)
 		if err != nil {
 			log.Fatal(err)
