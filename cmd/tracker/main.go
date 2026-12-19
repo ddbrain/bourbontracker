@@ -24,6 +24,7 @@ var (
 	enableVA       = flag.Bool("va", true, "Enable Virginia ABC tracker")
 	enableWake     = flag.Bool("wake", false, "Enable Wake County NC tracker")
 	vaDelay        = flag.Duration("va-delay", tracker.DefaultVADelay, "Minimum time between VA ABC request starts, e.g. 750ms or 2s (minimum 100ms)")
+	vaBatchSize    = flag.Int("va-batch-size", vaabc.DefaultBatchSize, "VA ABC product codes per request (1-200); lower it if VA ABC rejects long requests")
 	wakeDelay      = flag.Duration("wake-delay", tracker.DefaultWakeDelay, "Minimum time between wakeabc.com request starts, e.g. 1s (minimum 100ms)")
 	showReport     = flag.Bool("report", false, "Print a text report of the inventory files (with -va=false and no -wake, makes no network requests)")
 	reportProduct  = flag.String("report-product", "", "Report only products whose name or ID contains this text (case-insensitive)")
@@ -60,11 +61,15 @@ func main() {
 		if err := va.SetRequestDelay(*vaDelay); err != nil {
 			log.Fatalf("Invalid -va-delay: %v", err)
 		}
+		if err := va.SetBatchSize(*vaBatchSize); err != nil {
+			log.Fatalf("Invalid -va-batch-size: %v", err)
+		}
 
 		fmt.Fprintf(os.Stderr, "Running %s tracker...\n", va.Name())
 		fmt.Fprintf(os.Stderr, "  Stores: %d\n", va.StoreCount())
 		fmt.Fprintf(os.Stderr, "  Products: %d\n", len(va.ProductCodes()))
 		fmt.Fprintf(os.Stderr, "  Request delay: %v\n", va.RequestDelay())
+		fmt.Fprintf(os.Stderr, "  Requests: %d (%d per store)\n", va.StoreCount()*va.RequestsPerStore(), va.RequestsPerStore())
 
 		startTime := time.Now()
 		items, err := va.Track()
