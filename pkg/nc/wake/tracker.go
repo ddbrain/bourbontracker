@@ -369,6 +369,7 @@ func (t *Tracker) parseSearchResults(ncCode string, product NCProduct, html stri
 					State:       "NC",
 					County:      "Wake",
 					ListingType: product.ListingType, // Add listing type
+					Size:        tracker.SanitizeText(product.Size, 20),
 				}
 				items = append(items, item)
 			}

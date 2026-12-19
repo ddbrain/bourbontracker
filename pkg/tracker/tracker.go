@@ -15,9 +15,11 @@ type InventoryItem struct {
 	Quantity    int       `json:"bt.quantity"`
 	StoreID     string    `json:"bt.storeId"`
 	StoreURL    string    `json:"bt.storeurl"`
-	State       string    `json:"bt.state"`        // VA, NC, etc.
-	County      string    `json:"bt.county"`       // For NC counties
-	ListingType string    `json:"bt.listingType"`  // Listed, Limited, Allocation, Barrel, Christmas
+	State       string    `json:"bt.state"`              // VA, NC, etc.
+	County      string    `json:"bt.county"`             // For NC counties
+	ListingType string    `json:"bt.listingType"`        // Listed, Limited, Allocation, Barrel, Christmas
+	Size        string    `json:"bt.size,omitempty"`     // e.g. 750ml, 1.75L
+	Category    string    `json:"bt.category,omitempty"` // e.g. AMERICAN WHISKEY (VA price-list section)
 }
 
 // Location represents geographic coordinates
