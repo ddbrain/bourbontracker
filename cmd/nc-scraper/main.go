@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/jeffspahr/bourbontracker/pkg/tracker"
+	"github.com/ddbrain/bourbontracker/pkg/tracker"
 )
 
 // NCProduct represents a product from NC ABC warehouse

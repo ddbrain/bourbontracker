@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jeffspahr/bourbontracker/pkg/nc/wake"
-	"github.com/jeffspahr/bourbontracker/pkg/tracker"
+	"github.com/ddbrain/bourbontracker/pkg/nc/wake"
+	"github.com/ddbrain/bourbontracker/pkg/tracker"
 )
 
 func TestLoadExistingInventoryUsesActiveFilename(t *testing.T) {

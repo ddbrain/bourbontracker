@@ -10,7 +10,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/jeffspahr/bourbontracker/pkg/tracker"
+	"github.com/ddbrain/bourbontracker/pkg/tracker"
 	"github.com/mailgun/mailgun-go/v4"
 )
 

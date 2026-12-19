@@ -3,7 +3,7 @@ package alerts
 import (
 	"strings"
 
-	"github.com/jeffspahr/bourbontracker/pkg/tracker"
+	"github.com/ddbrain/bourbontracker/pkg/tracker"
 )
 
 // FilterForSubscriber filters inventory items based on subscriber preferences

@@ -2,7 +2,7 @@
   "version": "1.0",
   "smtp": {
     "enabled": true,
-    "from_email": "alerts@caskwatch.com",
+    "from_email": "alerts@example.com",
     "from_name": "Cask Watch Alerts"
   },
   "subscribers": [

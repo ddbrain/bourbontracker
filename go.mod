@@ -1,4 +1,4 @@
-module github.com/jeffspahr/bourbontracker
+module github.com/ddbrain/bourbontracker
 
 go 1.26.0
 

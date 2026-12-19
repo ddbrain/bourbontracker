@@ -14,6 +14,6 @@ spec:
         spec:
           containers:
           - name: bourbontracker
-            image: ghcr.io/jeffspahr/bourbontracker:0.1.0
+            image: ghcr.io/ddbrain/bourbontracker:latest
             imagePullPolicy: Always
           restartPolicy: OnFailure

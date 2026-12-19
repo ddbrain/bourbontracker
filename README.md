@@ -4,11 +4,11 @@
   <img src="logo.svg" alt="Cask Watch Logo" width="400"/>
 </p>
 
-[![CI](https://github.com/jeffspahr/bourbontracker/actions/workflows/main.yml/badge.svg)](https://github.com/jeffspahr/bourbontracker/actions/workflows/main.yml)
-[![Release](https://img.shields.io/github/v/release/jeffspahr/bourbontracker)](https://github.com/jeffspahr/bourbontracker/releases)
-[![Docker](https://img.shields.io/badge/docker-ghcr.io-blue)](https://github.com/jeffspahr/bourbontracker/pkgs/container/bourbontracker)
-[![Go Version](https://img.shields.io/github/go-mod/go-version/jeffspahr/bourbontracker)](https://github.com/jeffspahr/bourbontracker/blob/main/go.mod)
-[![License](https://img.shields.io/github/license/jeffspahr/bourbontracker)](https://github.com/jeffspahr/bourbontracker/blob/main/LICENSE)
+[![CI](https://github.com/ddbrain/bourbontracker/actions/workflows/main.yml/badge.svg)](https://github.com/ddbrain/bourbontracker/actions/workflows/main.yml)
+[![Release](https://img.shields.io/github/v/release/ddbrain/bourbontracker)](https://github.com/ddbrain/bourbontracker/releases)
+[![Docker](https://img.shields.io/badge/docker-ghcr.io-blue)](https://github.com/ddbrain/bourbontracker/pkgs/container/bourbontracker)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/ddbrain/bourbontracker)](https://github.com/ddbrain/bourbontracker/blob/main/go.mod)
+[![License](https://img.shields.io/github/license/ddbrain/bourbontracker)](https://github.com/ddbrain/bourbontracker/blob/main/LICENSE)
 
 Track rare bourbon and spirits availability across multiple states' ABC stores with real-time inventory monitoring, smart caching, and interactive map visualization.
 
@@ -149,14 +149,14 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for details on adding new states/counties
 ## Run using Docker
 ```bash
 # Pull the latest version
-docker pull ghcr.io/jeffspahr/bourbontracker:latest
+docker pull ghcr.io/ddbrain/bourbontracker:latest
 
 # Run and save inventory-va.json to ./out
 mkdir -p out
-docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/jeffspahr/bourbontracker:latest
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/ddbrain/bourbontracker:latest
 
 # Add tracker flags after the image name, e.g. VA + Wake County
-docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/jeffspahr/bourbontracker:latest -va -wake
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/ddbrain/bourbontracker:latest -va -wake
 ```
 
 **Note:** The container runs as a non-root user and writes `inventory-va.json` and `inventory-nc.json` to `/app/out`. Mounting `./out` there keeps them on your host for the Google Maps visualization (and reuses `inventory-nc.json` as the Wake County cache on the next run). `--user` lets the container write to a directory owned by your host account.

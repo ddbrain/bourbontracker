@@ -8,8 +8,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/jeffspahr/bourbontracker/pkg/alerts"
-	"github.com/jeffspahr/bourbontracker/pkg/tracker"
+	"github.com/ddbrain/bourbontracker/pkg/alerts"
+	"github.com/ddbrain/bourbontracker/pkg/tracker"
 )
 
 var (

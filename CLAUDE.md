@@ -42,10 +42,10 @@ docker buildx build --platform linux/amd64,linux/arm64 -t bourbontracker .
 
 # Run (as non-root) and save inventory files to ./out
 mkdir -p out
-docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/jeffspahr/bourbontracker:latest
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/ddbrain/bourbontracker:latest
 
 # With custom flags
-docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/jeffspahr/bourbontracker:latest -va -wake
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/ddbrain/bourbontracker:latest -va -wake
 ```
 
 ### Web Visualization
@@ -170,7 +170,7 @@ mkdir -p pkg/<state>/<county>
 ```go
 package yourtracker
 
-import "github.com/jeffspahr/bourbontracker/pkg/tracker"
+import "github.com/ddbrain/bourbontracker/pkg/tracker"
 
 type Tracker struct {
     config tracker.Config
@@ -219,7 +219,7 @@ if *enableYourTracker {
 - `docs:` - Documentation changes
 - `ci:` - CI/CD changes
 
-**Committer**: Jeff Spahr <spahrj@gmail.com>
+**Committer**: Use your own configured git identity (`git config user.name` / `user.email`); do not override the author or committer.
 
 **Never commit**:
 - API keys or secrets
@@ -252,5 +252,5 @@ if *enableYourTracker {
 
 - Cloudflare deployment runs every 6 hours (cron: `0 */6 * * *`)
 - Check status: `gh run list --workflow="Deploy to Cloudflare Pages"`
-- Live site: https://caskwatch.com
-- GitHub Container Registry: `ghcr.io/jeffspahr/bourbontracker`
+- Live site: https://example.com (placeholder; set to your deployment URL)
+- GitHub Container Registry: `ghcr.io/ddbrain/bourbontracker`
