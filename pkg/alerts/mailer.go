@@ -5,9 +5,10 @@ import (
 	"context"
 	"embed"
 	"fmt"
-	"html/template"
+	htmltemplate "html/template"
 	"log"
 	"os"
+	texttemplate "text/template"
 	"time"
 
 	"github.com/ddbrain/bourbontracker/pkg/tracker"
@@ -22,8 +23,8 @@ type Mailer struct {
 	mg        *mailgun.MailgunImpl
 	fromEmail string
 	fromName  string
-	htmlTmpl  *template.Template
-	textTmpl  *template.Template
+	htmlTmpl  *htmltemplate.Template
+	textTmpl  *texttemplate.Template
 }
 
 // EmailData represents the data passed to email templates
@@ -47,15 +48,9 @@ func NewMailer(fromEmail, fromName string) (*Mailer, error) {
 	// Initialize Mailgun client
 	mg := mailgun.NewMailgun(mailgunDomain, mailgunAPIKey)
 
-	// Load email templates
-	htmlTmpl, err := template.ParseFS(templateFS, "templates/new_allocations.html")
+	htmlTmpl, textTmpl, err := loadTemplates()
 	if err != nil {
-		return nil, fmt.Errorf("failed to load HTML template: %w", err)
-	}
-
-	textTmpl, err := template.ParseFS(templateFS, "templates/new_allocations.txt")
-	if err != nil {
-		return nil, fmt.Errorf("failed to load text template: %w", err)
+		return nil, err
 	}
 
 	// Use default sender if fromEmail not specified
@@ -86,16 +81,9 @@ func (m *Mailer) SendAlert(subscriber Subscriber, items []tracker.InventoryItem)
 		Timestamp:    time.Now().Format(time.RFC1123),
 	}
 
-	// Render HTML body
-	var htmlBody bytes.Buffer
-	if err := m.htmlTmpl.Execute(&htmlBody, data); err != nil {
-		return fmt.Errorf("failed to render HTML template: %w", err)
-	}
-
-	// Render plain text body (fallback)
-	var textBody bytes.Buffer
-	if err := m.textTmpl.Execute(&textBody, data); err != nil {
-		return fmt.Errorf("failed to render text template: %w", err)
+	htmlBody, textBody, err := renderBodies(m.htmlTmpl, m.textTmpl, data)
+	if err != nil {
+		return err
 	}
 
 	// Build email subject
@@ -103,7 +91,7 @@ func (m *Mailer) SendAlert(subscriber Subscriber, items []tracker.InventoryItem)
 		len(items), pluralize(len(items)))
 
 	// Send via Mailgun
-	if err := m.send(subscriber.Email, subject, htmlBody.String(), textBody.String()); err != nil {
+	if err := m.send(subscriber.Email, subject, htmlBody, textBody); err != nil {
 		return fmt.Errorf("failed to send email to %s: %w", subscriber.Email, err)
 	}
 
@@ -177,4 +165,32 @@ func pluralize(count int) string {
 		return ""
 	}
 	return "s"
+}
+
+// loadTemplates parses the embedded email templates. The HTML part uses
+// html/template, which escapes inventory fields for an HTML context. The
+// plain-text part uses text/template: it is never rendered as HTML, and HTML
+// escaping there would show product names like "Blanton's" as "Blanton&#39;s".
+func loadTemplates() (*htmltemplate.Template, *texttemplate.Template, error) {
+	htmlTmpl, err := htmltemplate.ParseFS(templateFS, "templates/new_allocations.html")
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to load HTML template: %w", err)
+	}
+	textTmpl, err := texttemplate.ParseFS(templateFS, "templates/new_allocations.txt")
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to load text template: %w", err)
+	}
+	return htmlTmpl, textTmpl, nil
+}
+
+// renderBodies renders the HTML and plain-text bodies of an alert email.
+func renderBodies(htmlTmpl *htmltemplate.Template, textTmpl *texttemplate.Template, data EmailData) (string, string, error) {
+	var htmlBody, textBody bytes.Buffer
+	if err := htmlTmpl.Execute(&htmlBody, data); err != nil {
+		return "", "", fmt.Errorf("failed to render HTML template: %w", err)
+	}
+	if err := textTmpl.Execute(&textBody, data); err != nil {
+		return "", "", fmt.Errorf("failed to render text template: %w", err)
+	}
+	return htmlBody.String(), textBody.String(), nil
 }
