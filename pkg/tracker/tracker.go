@@ -20,6 +20,7 @@ type InventoryItem struct {
 	ListingType string    `json:"bt.listingType"`        // Listed, Limited, Allocation, Barrel, Christmas
 	Size        string    `json:"bt.size,omitempty"`     // e.g. 750ml, 1.75L
 	Category    string    `json:"bt.category,omitempty"` // e.g. AMERICAN WHISKEY (VA price-list section)
+	Rare        bool      `json:"bt.rare,omitempty"`     // marked rare in products.json (VA)
 }
 
 // Location represents geographic coordinates
