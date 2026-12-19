@@ -9,7 +9,7 @@ spec:
   elasticsearchRef:
     name: "bourbontracker"
   config:
-    server.publicBaseUrl: "https://bt.spahr.dev"
+    server.publicBaseUrl: "https://kibana.example.com"
   #http:
   #  service:
   #    spec:

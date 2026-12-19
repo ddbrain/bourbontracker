@@ -8,7 +8,7 @@ metadata:
   namespace: bourbontracker
 spec:
   rules:
-  - host: es-bt.spahr.dev
+  - host: elasticsearch.example.com
     http:
       paths:
       - path: /
@@ -20,5 +20,5 @@ spec:
               number: 9200
   tls: # < placing a host in the TLS config will indicate a certificate should be created
   - hosts:
-    - es-bt.spahr.dev
+    - elasticsearch.example.com
     secretName: ingress-elasticsearch-cert # < cert-manager will store the created certificate in this secret.
