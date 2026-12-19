@@ -1,5 +1,5 @@
 FROM golang:1.27 AS builder
-LABEL maintainer="spahrj@gmail.com"
+LABEL maintainer="maintainer@example.com"
 LABEL org.opencontainers.image.source="https://github.com/ddbrain/bourbontracker"
 
 ARG TARGETPLATFORM

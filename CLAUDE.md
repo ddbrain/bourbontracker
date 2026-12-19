@@ -219,7 +219,7 @@ if *enableYourTracker {
 - `docs:` - Documentation changes
 - `ci:` - CI/CD changes
 
-**Committer**: Jeff Spahr <spahrj@gmail.com>
+**Committer**: Use your own configured git identity (`git config user.name` / `user.email`); do not override the author or committer.
 
 **Never commit**:
 - API keys or secrets
