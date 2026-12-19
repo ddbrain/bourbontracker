@@ -105,11 +105,11 @@ An array of products. Only `code` (VA ABC's 6-digit product code) and `name` are
 
 ## Stale codes
 The VA ABC API answers every code it is asked about, even made-up ones, with a quantity (0 when it has none), so it can't tell you a code is retired. Instead, after every complete VA pull the tracker records in `va-product-status.json` when each code was last in stock at **any** store:
-- One bottle at one store keeps a code fresh.
+- One bottle at one store keeps a code fresh. Pulls of any size record stock they find.
+- Only **wide** pulls, checking at least 50 stores (`-stale-min-stores`), count as evidence that a code is out of stock everywhere. Smaller pulls' zeros are ignored.
+- A code is listed at the end of a pull once wide pulls spanning 30 days (`-stale-days`) have found no stock anywhere since it was last seen. Days with only small pulls never count.
 - Pulls that fail partway are never recorded.
-- Codes with no stock at any checked store for 30 days (`-stale-days`) are listed at the end of the pull.
-- A code is never flagged before it has been tracked that long.
-- "Any store" means the stores in your store list. With a trimmed list, a bottle elsewhere isn't seen.
+- "Anywhere" means the stores in your store list. Tip: pull nearby stores daily for shopping and the full list weekly for stale tracking.
 
 Pulls never change `products.json`. To act on the list:
 ```bash

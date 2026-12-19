@@ -354,6 +354,9 @@ func TestPullRecordsStaleStatusAndListsCandidates(t *testing.T) {
 		*enableVA, *enableWake = true, false
 		*storesFile, *productsFile = filepath.Join(dir, "stores"), filepath.Join(dir, "products.json")
 		*outputVAFile, *vaStatusFile = filepath.Join(dir, "inventory-va.json"), filepath.Join(dir, "status.json")
+		if os.Getenv("TRACKER_TEST_STALE_MIN1") == "1" {
+			*staleMinStores = 1
+		}
 		http.DefaultTransport = stubTransport(func(r *http.Request) (*http.Response, error) {
 			body := `{"products":[{"productId":"018006","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":4}},` +
 				`{"productId":"021540","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":0}}]}`
@@ -363,37 +366,61 @@ func TestPullRecordsStaleStatusAndListsCandidates(t *testing.T) {
 		main()
 		return
 	}
-	dir := t.TempDir()
-	products := `{"018006":"Buffalo Trace","021540":"Stagg Jr."}`
-	writeFile(t, filepath.Join(dir, "stores"), "32\n")
-	writeFile(t, filepath.Join(dir, "products.json"), products)
 	old := time.Now().AddDate(0, 0, -40).Format("2006-01-02")
-	writeFile(t, filepath.Join(dir, "status.json"), `{"codes":{"021540":{"first_checked":"`+old+`","last_checked":"`+old+`"}}}`)
-
-	cmd := exec.Command(os.Args[0], "-test.run=^TestPullRecordsStaleStatusAndListsCandidates$")
-	cmd.Env = append(os.Environ(), "TRACKER_TEST_STALE_DIR="+dir)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("pull failed: %v\n%s", err, output)
-	}
-	if !strings.Contains(string(output), "1 VA codes look retired (no stock at any of the 1 stores checked") || !strings.Contains(string(output), "021540") || !strings.Contains(string(output), "-review-stale") {
-		t.Fatalf("candidate summary missing:\n%s", output)
-	}
-	data, _ := os.ReadFile(filepath.Join(dir, "status.json"))
-	var status vaabc.StatusFile
-	if err := json.Unmarshal(data, &status); err != nil {
-		t.Fatal(err)
-	}
 	today := time.Now().Format("2006-01-02")
-	if bt := status.Codes["018006"]; bt.LastInStock != today || bt.FirstChecked != today {
-		t.Fatalf("Buffalo Trace not recorded: %+v", bt)
+	products := `{"018006":"Buffalo Trace","021540":"Stagg Jr."}`
+	seeded := `{"codes":{"021540":{"first_checked":"` + old + `","last_checked":"` + old + `","first_wide_checked":"` + old + `","last_wide_checked":"` + old + `"}}}`
+
+	run := func(t *testing.T, min1 string) (string, vaabc.StatusFile, string) {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, "stores"), "32\n")
+		writeFile(t, filepath.Join(dir, "products.json"), products)
+		writeFile(t, filepath.Join(dir, "status.json"), seeded)
+		cmd := exec.Command(os.Args[0], "-test.run=^TestPullRecordsStaleStatusAndListsCandidates$")
+		cmd.Env = append(os.Environ(), "TRACKER_TEST_STALE_DIR="+dir, "TRACKER_TEST_STALE_MIN1="+min1)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("pull failed: %v\n%s", err, output)
+		}
+		data, _ := os.ReadFile(filepath.Join(dir, "status.json"))
+		var status vaabc.StatusFile
+		if err := json.Unmarshal(data, &status); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := os.ReadFile(filepath.Join(dir, "products.json"))
+		return string(output), status, string(got)
 	}
-	if st := status.Codes["021540"]; st.FirstChecked != old || st.LastInStock != "" || st.LastChecked != today {
-		t.Fatalf("Stagg Jr. status wrong: %+v", st)
-	}
-	if got, _ := os.ReadFile(filepath.Join(dir, "products.json")); string(got) != products {
-		t.Fatalf("a pull modified products.json: %s", got)
-	}
+
+	t.Run("wide pull lists candidates", func(t *testing.T) {
+		output, status, got := run(t, "1")
+		if !strings.Contains(output, "1 VA codes look retired (no stock in pulls of 1+ stores for 30+ days)") || !strings.Contains(output, "021540") || !strings.Contains(output, "-review-stale") {
+			t.Fatalf("candidate summary missing:\n%s", output)
+		}
+		if bt := status.Codes["018006"]; bt.LastInStock != today || bt.FirstChecked != today || bt.LastWideChecked != today {
+			t.Fatalf("Buffalo Trace not recorded: %+v", bt)
+		}
+		if st := status.Codes["021540"]; st.FirstWideChecked != old || st.LastWideChecked != today || st.LastInStock != "" {
+			t.Fatalf("Stagg Jr. status wrong: %+v", st)
+		}
+		if got != products {
+			t.Fatalf("a pull modified products.json: %s", got)
+		}
+	})
+	t.Run("small pull is not evidence", func(t *testing.T) {
+		output, status, got := run(t, "0") // default -stale-min-stores 50, 1 store checked
+		if strings.Contains(output, "look retired") || !strings.Contains(output, "checked 1 stores (fewer than -stale-min-stores 50)") {
+			t.Fatalf("small pull handled wrong:\n%s", output)
+		}
+		if st := status.Codes["021540"]; st.LastWideChecked != old || st.LastChecked != today {
+			t.Fatalf("small pull moved wide dates: %+v", st)
+		}
+		if bt := status.Codes["018006"]; bt.LastInStock != today || bt.FirstWideChecked != "" {
+			t.Fatalf("stock from small pull not recorded: %+v", bt)
+		}
+		if got != products {
+			t.Fatalf("a pull modified products.json: %s", got)
+		}
+	})
 }
 
 func TestRunReviewSavesDecisionsWithBackup(t *testing.T) {
@@ -403,9 +430,9 @@ func TestRunReviewSavesDecisionsWithBackup(t *testing.T) {
 	*productsFile, *vaStatusFile = filepath.Join(dir, "products.json"), filepath.Join(dir, "status.json")
 	legacy := `{"018006":"Buffalo Trace","021540":"Stagg Jr."}`
 	writeFile(t, *productsFile, legacy)
-	writeFile(t, *vaStatusFile, `{"updated":"2026-12-19","stores_checked":20,"codes":{`+
-		`"018006":{"first_checked":"2026-10-01","last_checked":"2026-12-19","last_in_stock":"2026-12-19","stores_in_stock_last":3},`+
-		`"021540":{"first_checked":"2026-10-01","last_checked":"2026-12-19"}}}`)
+	writeFile(t, *vaStatusFile, `{"updated":"2026-12-19","stores_checked":20,"wide_pull_stores":20,"min_stores":20,"codes":{`+
+		`"018006":{"first_checked":"2026-10-01","last_checked":"2026-12-19","last_in_stock":"2026-12-19","stores_in_stock_last":3,"first_wide_checked":"2026-10-01","last_wide_checked":"2026-12-19"},`+
+		`"021540":{"first_checked":"2026-10-01","last_checked":"2026-12-19","first_wide_checked":"2026-10-01","last_wide_checked":"2026-12-19"}}}`)
 
 	var out bytes.Buffer
 	now := time.Date(2026, 12, 19, 15, 0, 0, 0, time.UTC)

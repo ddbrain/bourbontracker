@@ -32,6 +32,7 @@ var (
 	reportListing  = flag.String("report-listing", "", "Report only this NC listing type, e.g. Allocation (excludes VA)")
 	vaStatusFile   = flag.String("va-status", "va-product-status.json", "Path to the VA stale-tracking status file (when each code was last in stock)")
 	staleDays      = flag.Int("stale-days", vaabc.DefaultStaleDays, "Suggest retiring VA codes with no stock at any store for this many days")
+	staleMinStores = flag.Int("stale-min-stores", vaabc.DefaultStaleMinStores, "Only pulls checking at least this many stores count as evidence a VA code is out of stock everywhere")
 	reviewStale    = flag.Bool("review-stale", false, "Interactively retire or keep VA codes that look stale, then exit (no network requests)")
 	fetch          = flag.Bool("fetch", true, "Request fresh inventory from VA ABC / wakeabc.com. -fetch=false makes no network requests, leaves the inventory files unchanged and summarizes them (add -report for details)")
 )
@@ -47,6 +48,9 @@ func main() {
 
 	if *staleDays < 1 {
 		log.Fatalf("Invalid -stale-days %d: must be at least 1", *staleDays)
+	}
+	if *staleMinStores < 1 {
+		log.Fatalf("Invalid -stale-min-stores %d: must be at least 1", *staleMinStores)
 	}
 	if *reviewStale {
 		if !isTerminal(os.Stdin) {
@@ -359,15 +363,18 @@ func updateStaleStatus(requested []string, items []tracker.InventoryItem, stores
 	if err != nil {
 		return err
 	}
-	status.Record(products, requested, items, storesChecked, now)
+	if !status.Record(products, requested, items, storesChecked, *staleMinStores, now) {
+		fmt.Fprintf(os.Stderr, "Stale tracking: this pull checked %d stores (fewer than -stale-min-stores %d), so it only records stock it found; its zeros don't count toward retiring codes.\n",
+			storesChecked, *staleMinStores)
+	}
 	if err := vaabc.SaveStatus(*vaStatusFile, status); err != nil {
 		return err
 	}
-	cands := vaabc.StaleCandidates(products, status, now, *staleDays)
+	cands := vaabc.StaleCandidates(products, status, *staleDays)
 	if len(cands) == 0 {
 		return nil
 	}
-	fmt.Fprintf(os.Stderr, "\n%d VA codes look retired (no stock at any of the %d stores checked for %d+ days):\n", len(cands), storesChecked, *staleDays)
+	fmt.Fprintf(os.Stderr, "\n%d VA codes look retired (no stock in pulls of %d+ stores for %d+ days):\n", len(cands), *staleMinStores, *staleDays)
 	const shown = 10
 	for i, c := range cands {
 		if i == shown {
@@ -396,15 +403,15 @@ func runReview(in io.Reader, out io.Writer, now time.Time) error {
 		return err
 	}
 	if len(status.Codes) == 0 {
-		fmt.Fprintf(out, "No stale-tracking data yet (%s). Codes become reviewable after %d days of pulls.\n", *vaStatusFile, *staleDays)
+		fmt.Fprintf(out, "No stale-tracking data yet (%s). Codes become reviewable after %d days of pulls checking %d+ stores.\n", *vaStatusFile, *staleDays, *staleMinStores)
 		return nil
 	}
-	cands := vaabc.StaleCandidates(products, status, now, *staleDays)
+	cands := vaabc.StaleCandidates(products, status, *staleDays)
 	if len(cands) == 0 {
-		fmt.Fprintf(out, "No stale VA codes: every active code was in stock somewhere within %d days, or is marked keep.\n", *staleDays)
+		fmt.Fprintf(out, "No stale VA codes: none has gone %d+ days without stock in pulls of %d+ stores (or they are marked keep).\n", *staleDays, status.MinStores)
 		return nil
 	}
-	fmt.Fprintf(out, "%d VA codes have had no stock at any of the %d stores checked for %d+ days (last pull %s).\n", len(cands), status.StoresChecked, *staleDays, status.Updated)
+	fmt.Fprintf(out, "%d VA codes have had no stock for %d+ days in pulls of %d+ stores (latest such pull checked %d stores).\n", len(cands), *staleDays, status.MinStores, status.WideStores)
 	fmt.Fprintln(out, "\"No stock\" only covers the stores in your store list; a bottle elsewhere would not be seen.")
 	fmt.Fprintln(out, "Retired codes stay in products.json but are no longer requested; set \"status\" back to \"\" to undo.")
 	updated, res, err := vaabc.Review(in, out, products, cands, now)
