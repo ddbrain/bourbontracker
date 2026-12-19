@@ -26,6 +26,26 @@ type NCProduct struct {
 	Supplier    string `json:"supplier,omitempty"`
 }
 
+// ncCodePattern matches NC ABC product codes (PLUs), which are numeric.
+var ncCodePattern = regexp.MustCompile(`^[0-9]{1,10}$`)
+
+// ValidListingTypes are the NC ABC listing types the UI and alert filters understand.
+var ValidListingTypes = map[string]bool{
+	"Listed": true, "Limited": true, "Allocation": true, "Barrel": true, "Christmas": true,
+}
+
+// ValidateProduct checks a product-list entry. Codes are sent to wakeabc.com
+// and published as product IDs, so they must be plain NC ABC codes.
+func ValidateProduct(p NCProduct) error {
+	if !ncCodePattern.MatchString(p.NCCode) {
+		return fmt.Errorf("invalid nc_code %q", p.NCCode)
+	}
+	if !ValidListingTypes[p.ListingType] {
+		return fmt.Errorf("product %s has unknown listing_type %q", p.NCCode, p.ListingType)
+	}
+	return nil
+}
+
 // Tracker implements the tracker.Tracker interface for Wake County, NC ABC
 type Tracker struct {
 	config          tracker.Config
@@ -51,12 +71,13 @@ func New(productsFile string) (*Tracker, error) {
 	// Create map for quick lookup
 	products := make(map[string]NCProduct)
 	for _, p := range productList {
+		if err := ValidateProduct(p); err != nil {
+			return nil, fmt.Errorf("invalid entry in %s: %w", productsFile, err)
+		}
 		products[p.NCCode] = p
 	}
 
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-	}
+	client := tracker.NewHTTPClient(30 * time.Second)
 
 	return &Tracker{
 		config:          tracker.DefaultConfig(),
@@ -282,7 +303,7 @@ func (t *Tracker) parseSearchResults(ncCode string, product NCProduct, html stri
 		stores.Each(func(j int, store *goquery.Selection) {
 			// Extract address
 			addressHTML, _ := store.Find("span.address").Html()
-			address := parseAddress(addressHTML)
+			address := tracker.SanitizeText(parseAddress(addressHTML), tracker.MaxTextRunes)
 
 			// Extract quantity
 			quantityText := store.Find("span.quantity").Text()
@@ -297,12 +318,19 @@ func (t *Tracker) parseSearchResults(ncCode string, product NCProduct, html stri
 				return
 			}
 
+			if quantity > tracker.MaxQuantity {
+				fmt.Fprintf(log.Writer(), "  WARNING: implausible quantity %d for product %s at %q; dropping it\n", quantity, ncCode, address)
+				return
+			}
 			if quantity > 0 {
-				// Get store coordinates
+				// Only publish stores in the geocoded store table. The address is scraped,
+				// so an unknown one may be a new store or injected content; either way it
+				// has no coordinates and would otherwise be published at (0, 0).
 				location, found := getStoreLocation(address)
 				if !found {
-					fmt.Fprintf(log.Writer(), "  WARNING: No coordinates found for address: %s\n", address)
-					fmt.Fprintf(log.Writer(), "  Run ./scripts/update-wake-geocoding.sh to update store coordinates\n")
+					fmt.Fprintf(log.Writer(), "  WARNING: unknown Wake store address %q for product %s; dropping it\n", address, ncCode)
+					fmt.Fprintf(log.Writer(), "  If this is a real store, run ./scripts/update-wake-geocoding.sh to add its coordinates\n")
+					return
 				}
 
 				// Extract street address for display (more readable than full address)

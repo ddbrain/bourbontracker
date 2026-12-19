@@ -25,7 +25,7 @@ func TestExhaustedStoreRetriesRejectPartialInventory(t *testing.T) {
 				if store == "2" {
 					return response(status, "unavailable"), nil
 				}
-				return response(200, `{"products":[{"productId":"P","storeInfo":{"quantity":7,"storeId":1}}]}`), nil
+				return response(200, `{"products":[{"productId":"P","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":7,"storeId":1}}]}`), nil
 			})
 			tr := testTracker([]string{"1", "2", "3"})
 			items, err := tr.Track()
@@ -65,7 +65,7 @@ func TestNonexistentStoreDoesNotBlockActiveStores(t *testing.T) {
 				if store == "325" {
 					return response(400, string(body)), nil
 				}
-				return response(200, `{"products":[{"productId":"P","storeInfo":{"quantity":7}}]}`), nil
+				return response(200, `{"products":[{"productId":"P","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":7}}]}`), nil
 			})
 			items, err := testTracker(stores).Track()
 			if err != nil || len(items) != 2 || !reflect.DeepEqual(calls, map[string]int{"1": 1, "325": 1, "3": 1}) {
@@ -175,4 +175,23 @@ func testTracker(stores []string) *Tracker {
 
 func response(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}
+}
+
+func TestUntrustedRecordsAreDropped(t *testing.T) {
+	body := `{"products":[
+		{"productId":"P","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":7}},
+		{"productId":"__proto__","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":7}},
+		{"productId":"<img src=x onerror=alert(1)>","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":7}},
+		{"productId":"P","storeInfo":{"latitude":0,"longitude":0,"quantity":7}},
+		{"productId":"P","storeInfo":{"latitude":51.5,"longitude":-0.12,"quantity":7}},
+		{"productId":"P","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":999999999}}
+	]}`
+	stubHTTP(t, func(r *http.Request) (*http.Response, error) { return response(200, body), nil })
+	items, err := testTracker([]string{"1"}).Track()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].ProductID != "P" || items[0].Quantity != 7 || items[0].ProductName != "Fixture" {
+		t.Fatalf("only the valid record should survive, got %+v", items)
+	}
 }

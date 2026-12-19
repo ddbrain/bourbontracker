@@ -245,3 +245,18 @@ test('store popups render scraped inventory fields as text, not HTML', () => {
     assert.equal(links.length, 1, 'the javascript: store URL is not linked');
     assert.equal(links[0].href, 'https://wakeabc.com/search-our-inventory/');
 });
+
+test('product IDs that name Object.prototype members do not pollute prototypes', async () => {
+    const app = application(async () => response([
+        inventoryItem('VA', '__proto__'),
+        inventoryItem('VA', 'constructor'),
+        inventoryItem('VA', 'toString'),
+        inventoryItem('VA', 'normal')
+    ]));
+    await app.run('loadInventory()');
+    assert.equal(app.run('({}).count'), undefined, 'Object.prototype gained a count property');
+    assert.equal(app.run('({}).quantity'), undefined, 'Object.prototype gained a quantity property');
+    assert.equal(app.run('typeof ({}).toString'), 'function');
+    assert.equal(app.run('JSON.stringify(Object.keys(allProducts).sort())'), '["__proto__","constructor","normal","toString"]');
+    assert.equal(app.run("allProducts['__proto__'].count"), 1);
+});

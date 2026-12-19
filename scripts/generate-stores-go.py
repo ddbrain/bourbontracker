@@ -3,6 +3,7 @@
 Generate pkg/nc/wake/stores.go from geocoded addresses
 """
 import json
+import math
 import sys
 
 HEADER = '''package wake
@@ -43,13 +44,18 @@ def main():
     # Sort addresses for consistent output
     for address in sorted(stores.keys()):
         coords = stores[address]
-        lat = coords['lat']
-        lon = coords['lon']
+        # Coordinates come from a geocoding API: require finite numbers in range.
+        lat = float(coords['lat'])
+        lon = float(coords['lon'])
+        if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+            sys.exit(f"invalid coordinates for {address!r}: {coords!r}")
 
-        # Escape quotes in address
-        escaped_addr = address.replace('"', '\\"')
+        # Addresses are scraped from wakeabc.com. json.dumps emits a double-quoted
+        # string with every quote, backslash and control character escaped, which
+        # is also a valid Go string literal, so an address cannot break out of it.
+        go_string = json.dumps(address, ensure_ascii=True)
 
-        line = f'\t"{escaped_addr}": {{Latitude: {lat}, Longitude: {lon}}},\n'
+        line = f'\t{go_string}: {{Latitude: {lat!r}, Longitude: {lon!r}}},\n'
         lines.append(line)
 
     lines.append(FOOTER)

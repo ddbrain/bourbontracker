@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -140,4 +141,55 @@ func productHTML(code, inventory string) string {
 
 func response(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}
+}
+
+func TestUntrustedStoreRecordsAreDropped(t *testing.T) {
+	page := `<div id="productSearchResults"><div class="wake-product">
+		<h4>Blantons<script>alert(1)</script>` + "\x1b[31m\u202e" + `</h4><small>PLU: 00026</small>
+		<div class="inventory-collapse"><ul>
+			<li><span class="address">7200 Sandy Fork Rd.<br/>Raleigh, NC 27609</span><span class="quantity">10 in stock</span></li>
+			<li><span class="address">1 Attacker Way<br/>Nowhere, NC 00000</span><span class="quantity">5 in stock</span></li>
+			<li><span class="address"><img src=x onerror=alert(1)></span><span class="quantity">5 in stock</span></li>
+			<li><span class="address">3320 Olympia Dr.<br/>Raleigh, NC 27603</span><span class="quantity">999999 in stock</span></li>
+		</ul></div></div></div>`
+	items, err := (&Tracker{}).parseSearchResults("00026", NCProduct{ListingType: "Allocation"}, page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("only the known store with a plausible quantity should survive, got %+v", items)
+	}
+	got := items[0]
+	if got.StoreID != "7200 Sandy Fork Rd. Raleigh, NC 27609" || got.Quantity != 10 || got.Location.Latitude == 0 {
+		t.Fatalf("unexpected surviving record %+v", got)
+	}
+	if got.ProductName != "Blanton'salert(1)[31m" {
+		t.Fatalf("product name not sanitized: %q", got.ProductName)
+	}
+}
+
+func TestNewRejectsInvalidProductEntries(t *testing.T) {
+	for name, entry := range map[string]string{
+		"non-numeric code": `{"nc_code":"__proto__","brand_name":"x","listing_type":"Listed"}`,
+		"markup in code":   `{"nc_code":"<img src=x>","brand_name":"x","listing_type":"Listed"}`,
+		"empty code":       `{"nc_code":"","brand_name":"x","listing_type":"Listed"}`,
+		"unknown listing":  `{"nc_code":"00026","brand_name":"x","listing_type":"<b>Rare</b>"}`,
+		"missing listing":  `{"nc_code":"00026","brand_name":"x"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "nc-products.json")
+			if err := os.WriteFile(path, []byte("["+entry+"]"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := New(path); err == nil {
+				t.Fatal("invalid product entry was accepted")
+			}
+		})
+	}
+}
+
+func TestCheckedInProductListIsValid(t *testing.T) {
+	if _, err := New("../../../nc-products.json"); err != nil {
+		t.Fatal(err)
+	}
 }
