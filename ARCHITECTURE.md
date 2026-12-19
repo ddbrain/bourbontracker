@@ -157,7 +157,7 @@ Each county may have completely different inventory systems.
    ```go
    package yourtracker
 
-   import "github.com/jeffspahr/bourbontracker/pkg/tracker"
+   import "github.com/ddbrain/bourbontracker/pkg/tracker"
 
    type Tracker struct {
        config tracker.Config

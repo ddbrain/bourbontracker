@@ -1,6 +1,6 @@
 package wake
 
-import "github.com/jeffspahr/bourbontracker/pkg/tracker"
+import "github.com/ddbrain/bourbontracker/pkg/tracker"
 
 // Store coordinates for Wake County ABC stores
 var storeCoordinates = map[string]tracker.Location{

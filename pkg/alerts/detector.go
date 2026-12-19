@@ -1,7 +1,7 @@
 package alerts
 
 import (
-	"github.com/jeffspahr/bourbontracker/pkg/tracker"
+	"github.com/ddbrain/bourbontracker/pkg/tracker"
 )
 
 // DetectChanges compares previous and current inventory to find new items,
