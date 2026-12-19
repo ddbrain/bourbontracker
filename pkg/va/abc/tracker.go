@@ -7,6 +7,7 @@ import (
 	"html"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +22,16 @@ type Tracker struct {
 	products     map[string]string
 	storeRetries map[int]int
 	waitTime     int
+	batchSize    int // product codes per request; 0 means DefaultBatchSize
 }
+
+// Each comma between codes is sent as %2C, so a 6-digit code costs 9
+// characters of query string. 200 codes stay under the 2,048-character
+// query limit that many servers (including IIS by default) enforce.
+const (
+	DefaultBatchSize = 200
+	MaxBatchSize     = 200
+)
 
 // payloadIn represents the Virginia ABC API response
 type payloadIn struct {
@@ -110,6 +120,15 @@ func (t *Tracker) SetRequestDelay(d time.Duration) error {
 // RequestDelay returns the minimum time between request starts.
 func (t *Tracker) RequestDelay() time.Duration { return t.config.RequestDelay }
 
+// SetBatchSize sets how many product codes go in one request (1 to MaxBatchSize).
+func (t *Tracker) SetBatchSize(n int) error {
+	if n < 1 || n > MaxBatchSize {
+		return fmt.Errorf("batch size %d must be between 1 and %d", n, MaxBatchSize)
+	}
+	t.batchSize = n
+	return nil
+}
+
 // ProductCodes returns the list of product codes
 func (t *Tracker) ProductCodes() []string {
 	codes := make([]string, 0, len(t.products))
@@ -124,134 +143,94 @@ func (t *Tracker) StoreCount() int {
 	return len(t.stores)
 }
 
-// Track queries all stores and returns inventory items
+// Track queries all stores and returns inventory items. Product codes are
+// sent in batches (see SetBatchSize), so each store takes one request per batch.
 func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 	var inventory []tracker.InventoryItem
 	refreshedStores := 0
-
-	// Create comma-delimited product list for query string
-	productListString := ""
-	for key := range t.products {
-		if productListString == "" {
-			productListString = key
-		} else {
-			productListString += "," + key
-		}
-	}
+	batches := t.codeBatches()
 
 	pacer := tracker.NewPacer(t.config.RequestDelay)
+stores:
 	for h := 0; h < len(t.stores); h++ {
-		pacer.Wait()
+		// Keep a store's items only once every batch for it has succeeded.
+		var storeItems []tracker.InventoryItem
+		for b := 0; b < len(batches); b++ {
+			pacer.Wait()
 
-		client := tracker.NewHTTPClient(t.config.Timeout)
-		req, err := http.NewRequest("GET", "https://www.abc.virginia.gov/webapi/inventory/mystore", nil)
-		if err != nil {
-			return nil, err
-		}
+			client := tracker.NewHTTPClient(t.config.Timeout)
+			req, err := http.NewRequest("GET", "https://www.abc.virginia.gov/webapi/inventory/mystore", nil)
+			if err != nil {
+				return nil, err
+			}
 
-		req.Header.Add("Content-type", "application/json")
-		req.Header.Add("Accept", "application/json")
-		req.Header.Add("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-		req.Header.Add("Referer", "https://www.abc.virginia.gov/")
+			req.Header.Add("Content-type", "application/json")
+			req.Header.Add("Accept", "application/json")
+			req.Header.Add("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+			req.Header.Add("Referer", "https://www.abc.virginia.gov/")
 
-		q := req.URL.Query()
-		q.Add("storeNumbers", t.stores[h])
-		q.Add("productCodes", productListString)
-		req.URL.RawQuery = q.Encode()
+			q := req.URL.Query()
+			q.Add("storeNumbers", t.stores[h])
+			q.Add("productCodes", strings.Join(batches[b], ","))
+			req.URL.RawQuery = q.Encode()
 
-		resp, err := client.Do(req)
-		if err != nil {
-			return nil, err
-		}
+			resp, err := client.Do(req)
+			if err != nil {
+				return nil, err
+			}
 
-		body, err := tracker.ReadLimited(resp.Body, tracker.MaxAPIResponseBytes)
-		resp.Body.Close()
-		if err != nil {
-			return nil, err
-		}
+			body, err := tracker.ReadLimited(resp.Body, tracker.MaxAPIResponseBytes)
+			resp.Body.Close()
+			if err != nil {
+				return nil, err
+			}
 
-		// Handle non-200 responses
-		if resp.StatusCode != 200 {
-			// The checked-in store list can outlive a store. Only this exact,
-			// store-specific API response confirms that it is no longer in the
-			// inventory catalog. Other HTTP 400s remain refresh failures.
-			if isNonexistentStore(resp.StatusCode, body, t.stores[h]) {
-				fmt.Fprintf(os.Stderr, "VA ABC confirms store %s does not exist; excluding it from this refresh\n", t.stores[h])
+			// Handle non-200 responses
+			if resp.StatusCode != 200 {
+				// The checked-in store list can outlive a store. Only this exact,
+				// store-specific API response confirms that it is no longer in the
+				// inventory catalog. Other HTTP 400s remain refresh failures.
+				if isNonexistentStore(resp.StatusCode, body, t.stores[h]) {
+					fmt.Fprintf(os.Stderr, "VA ABC confirms store %s does not exist; excluding it from this refresh\n", t.stores[h])
+					continue stores
+				}
+				t.storeRetries[h]++
+				fmt.Fprintf(os.Stderr, "Got HTTP %d for store %s, batch %d/%d (retry %d, backoff %ds)\n",
+					resp.StatusCode, t.stores[h], b+1, len(batches), t.storeRetries[h], t.waitTime)
+
+				// Missing stores make this snapshot incomplete. Never publish the
+				// successful subset as if it were a complete inventory refresh.
+				if t.storeRetries[h] >= t.config.MaxRetries {
+					return nil, fmt.Errorf("incomplete refresh: store %s failed after %d attempts (HTTP %d)",
+						t.stores[h], t.storeRetries[h], resp.StatusCode)
+				}
+
+				time.Sleep(time.Duration(t.waitTime) * time.Second)
+				t.waitTime = t.waitTime * 2
+				if t.waitTime > 512 {
+					t.waitTime = 512 // Cap backoff
+				}
+				b-- // Retry this batch
 				continue
 			}
-			t.storeRetries[h]++
-			fmt.Fprintf(os.Stderr, "Got HTTP %d for store %s (retry %d, backoff %ds)\n",
-				resp.StatusCode, t.stores[h], t.storeRetries[h], t.waitTime)
 
-			// Missing stores make this snapshot incomplete. Never publish the
-			// successful subset as if it were a complete inventory refresh.
-			if t.storeRetries[h] >= t.config.MaxRetries {
-				return nil, fmt.Errorf("incomplete refresh: store %s failed after %d attempts (HTTP %d)",
-					t.stores[h], t.storeRetries[h], resp.StatusCode)
+			// Gradually reduce backoff on success
+			if t.waitTime > 1 {
+				t.waitTime = t.waitTime / 2
 			}
 
-			time.Sleep(time.Duration(t.waitTime) * time.Second)
-			t.waitTime = t.waitTime * 2
-			if t.waitTime > 512 {
-				t.waitTime = 512 // Cap backoff
+			// Parse response
+			var pIn payloadIn
+			if err := json.Unmarshal(body, &pIn); err != nil {
+				return nil, fmt.Errorf("failed to parse response for store %s: %w", t.stores[h], err)
 			}
-			h-- // Retry this store
-			continue
-		}
-
-		// Gradually reduce backoff on success
-		if resp.StatusCode == 200 && t.waitTime > 1 {
-			t.waitTime = t.waitTime / 2
-		}
-
-		// Parse response
-		var pIn payloadIn
-		if err := json.Unmarshal(body, &pIn); err != nil {
-			return nil, fmt.Errorf("failed to parse response for store %s: %w", t.stores[h], err)
-		}
-		if pIn.Products == nil {
-			return nil, fmt.Errorf("missing products in response for store %s", t.stores[h])
+			if pIn.Products == nil {
+				return nil, fmt.Errorf("missing products in response for store %s", t.stores[h])
+			}
+			storeItems = append(storeItems, t.convert(h, pIn)...)
 		}
 		refreshedStores++
-
-		// Convert to common inventory format. Every field below comes from the
-		// VA ABC API, so records that fail validation are dropped and logged.
-		for i := range pIn.Products {
-			p := pIn.Products[i]
-			if p.StoreInfo.Quantity <= 0 {
-				continue // Skip items with no quantity
-			}
-			name, requested := t.products[p.ProductID]
-			if !requested {
-				fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned unrequested product %q for store %s; dropping it\n", p.ProductID, t.stores[h])
-				continue
-			}
-			if p.StoreInfo.Quantity > tracker.MaxQuantity {
-				fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned implausible quantity %d for product %s at store %s; dropping it\n", p.StoreInfo.Quantity, p.ProductID, t.stores[h])
-				continue
-			}
-			if !inVirginia(p.StoreInfo.Latitude, p.StoreInfo.Longitude) {
-				fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned coordinates outside Virginia (%v, %v) for store %s; dropping product %s\n", p.StoreInfo.Latitude, p.StoreInfo.Longitude, t.stores[h], p.ProductID)
-				continue
-			}
-
-			storeID, _ := strconv.Atoi(t.stores[h])
-			item := tracker.InventoryItem{
-				Timestamp:   time.Now(),
-				ProductName: tracker.NormalizeProductName(name),
-				ProductID:   p.ProductID,
-				Location: tracker.Location{
-					Latitude:  p.StoreInfo.Latitude,
-					Longitude: p.StoreInfo.Longitude,
-				},
-				Quantity: p.StoreInfo.Quantity,
-				StoreID:  strconv.Itoa(storeID),
-				StoreURL: fmt.Sprintf("https://www.abc.virginia.gov/stores/store-%d", storeID),
-				State:    "VA",
-				County:   "",
-			}
-			inventory = append(inventory, item)
-		}
+		inventory = append(inventory, storeItems...)
 	}
 
 	// An all-missing response could indicate an upstream catalog outage.
@@ -261,6 +240,75 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 	}
 	return inventory, nil
 }
+
+// convert turns one API response into inventory items. Every field comes
+// from the VA ABC API, so records that fail validation are dropped and logged.
+func (t *Tracker) convert(h int, pIn payloadIn) []tracker.InventoryItem {
+	var items []tracker.InventoryItem
+	for i := range pIn.Products {
+		p := pIn.Products[i]
+		if p.StoreInfo.Quantity <= 0 {
+			continue // Skip items with no quantity
+		}
+		name, requested := t.products[p.ProductID]
+		if !requested {
+			fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned unrequested product %q for store %s; dropping it\n", p.ProductID, t.stores[h])
+			continue
+		}
+		if p.StoreInfo.Quantity > tracker.MaxQuantity {
+			fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned implausible quantity %d for product %s at store %s; dropping it\n", p.StoreInfo.Quantity, p.ProductID, t.stores[h])
+			continue
+		}
+		if !inVirginia(p.StoreInfo.Latitude, p.StoreInfo.Longitude) {
+			fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned coordinates outside Virginia (%v, %v) for store %s; dropping product %s\n", p.StoreInfo.Latitude, p.StoreInfo.Longitude, t.stores[h], p.ProductID)
+			continue
+		}
+
+		storeID, _ := strconv.Atoi(t.stores[h])
+		items = append(items, tracker.InventoryItem{
+			Timestamp:   time.Now(),
+			ProductName: tracker.NormalizeProductName(name),
+			ProductID:   p.ProductID,
+			Location: tracker.Location{
+				Latitude:  p.StoreInfo.Latitude,
+				Longitude: p.StoreInfo.Longitude,
+			},
+			Quantity: p.StoreInfo.Quantity,
+			StoreID:  strconv.Itoa(storeID),
+			StoreURL: fmt.Sprintf("https://www.abc.virginia.gov/stores/store-%d", storeID),
+			State:    "VA",
+			County:   "",
+		})
+	}
+	return items
+}
+
+// codeBatches splits the product codes, sorted for repeatable requests, into
+// groups of at most the batch size.
+func (t *Tracker) codeBatches() [][]string {
+	codes := t.ProductCodes()
+	sort.Strings(codes)
+	size := t.batchSize
+	if size <= 0 {
+		size = DefaultBatchSize
+	}
+	var batches [][]string
+	for len(codes) > 0 {
+		n := size
+		if n > len(codes) {
+			n = len(codes)
+		}
+		batches = append(batches, codes[:n])
+		codes = codes[n:]
+	}
+	if len(batches) == 0 {
+		batches = [][]string{nil} // no products: still verify each store
+	}
+	return batches
+}
+
+// RequestsPerStore is the number of requests each store takes.
+func (t *Tracker) RequestsPerStore() int { return len(t.codeBatches()) }
 
 // Virginia's bounding box (about 36.54–39.47°N, 75.24–83.68°W) with a small margin.
 const (
