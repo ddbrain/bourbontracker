@@ -28,6 +28,7 @@ var (
 	showReport     = flag.Bool("report", false, "Print a text report of the inventory files (with -va=false and no -wake, makes no network requests)")
 	reportProduct  = flag.String("report-product", "", "Report only products whose name or ID contains this text (case-insensitive)")
 	reportListing  = flag.String("report-listing", "", "Report only this NC listing type, e.g. Allocation (excludes VA)")
+	fetch          = flag.Bool("fetch", true, "Request fresh inventory from VA ABC / wakeabc.com. -fetch=false makes no network requests, leaves the inventory files unchanged and summarizes them (add -report for details)")
 )
 
 type inventoryOutput struct {
@@ -38,6 +39,14 @@ type inventoryOutput struct {
 
 func main() {
 	flag.Parse()
+
+	if !*fetch {
+		fmt.Fprintln(os.Stderr, "Fetching disabled (-fetch=false): no network requests; inventory files are left unchanged.")
+		if err := showInventoryFiles(*showReport); err != nil {
+			log.Fatalf("Failed to read inventory files: %v", err)
+		}
+		return
+	}
 
 	var vaInventory []tracker.InventoryItem
 	var ncInventory []tracker.InventoryItem
@@ -152,9 +161,13 @@ func main() {
 }
 
 // printReport reads the VA and NC inventory files, whether or not this run
-// refreshed them, and prints a report to stdout. A missing file is noted and
+// refreshed them, and prints a report to stdout.
+func printReport() error { return showInventoryFiles(true) }
+
+// showInventoryFiles summarizes the VA and NC inventory files and, if
+// withReport is set, prints the full report. A missing file is noted and
 // skipped; an unreadable or malformed one is an error.
-func printReport() error {
+func showInventoryFiles(withReport bool) error {
 	var all []tracker.InventoryItem
 	found := false
 	for _, src := range []struct{ label, path string }{{"VA", *outputVAFile}, {"NC", *outputNCFile}} {
@@ -173,13 +186,18 @@ func printReport() error {
 		found = true
 		updated := "unknown"
 		if newest := report.Newest(items); !newest.IsZero() {
-			updated = newest.Local().Format("2006-01-02 15:04 MST")
+			updated = fmt.Sprintf("%s (%s ago)", newest.Local().Format("2006-01-02 15:04 MST"),
+				time.Since(newest).Round(time.Minute))
 		}
 		fmt.Printf("%s data: %s, %d items, newest %s\n", src.label, src.path, len(items), updated)
 		all = append(all, items...)
 	}
 	if !found {
 		return fmt.Errorf("no inventory files found (looked for %s and %s)", *outputVAFile, *outputNCFile)
+	}
+	if !withReport {
+		fmt.Println("Add -report for a per-product table.")
+		return nil
 	}
 	return report.Write(os.Stdout, all, report.Options{Product: *reportProduct, Listing: *reportListing})
 }
