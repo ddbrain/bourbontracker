@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"io/ioutil"
 	"net/http"
 	"os"
 	"strconv"
@@ -154,7 +153,7 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 			return nil, err
 		}
 
-		body, err := ioutil.ReadAll(resp.Body)
+		body, err := tracker.ReadLimited(resp.Body, tracker.MaxAPIResponseBytes)
 		resp.Body.Close()
 		if err != nil {
 			return nil, err

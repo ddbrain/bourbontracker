@@ -11,6 +11,8 @@ import (
 	//log "github.com/sirupsen/logrus"
 	"io/ioutil"
 	"net/http"
+
+	"github.com/jeffspahr/bourbontracker/pkg/tracker"
 )
 
 type PayloadIn struct {
@@ -105,7 +107,7 @@ func main() {
 			time.Sleep(baseDelay)
 		}
 
-		client := &http.Client{}
+		client := &http.Client{Timeout: 30 * time.Second}
 		req, err := http.NewRequest("GET", "https://www.abc.virginia.gov/webapi/inventory/mystore", nil)
 		if err != nil {
 			log.Fatal(err)
@@ -122,7 +124,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		body, err := ioutil.ReadAll(resp.Body)
+		body, err := tracker.ReadLimited(resp.Body, tracker.MaxAPIResponseBytes)
 		if err != nil {
 			log.Fatal(err)
 		}

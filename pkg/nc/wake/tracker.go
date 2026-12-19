@@ -3,7 +3,6 @@ package wake
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -211,7 +210,7 @@ func (t *Tracker) searchProduct(ncCode string, product NCProduct) ([]tracker.Inv
 	}
 
 	// Read and parse HTML
-	body, err := io.ReadAll(resp.Body)
+	body, err := tracker.ReadLimited(resp.Body, tracker.MaxAPIResponseBytes)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
