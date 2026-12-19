@@ -141,6 +141,8 @@ data:
 
 ### Option 3: GitHub Pages (Simple Static Hosting)
 
+> Not used by this fork, which runs locally only (Option 1). Kept for reference.
+
 1. Create a GitHub repository
 2. Push `map.html` and `inventory.json`
 3. Enable GitHub Pages in repository settings
