@@ -65,8 +65,8 @@ func DefaultConfig() Config {
 // NormalizeProductName standardizes product names across different sources
 // to ensure consistent filtering and display in the UI
 func NormalizeProductName(name string) string {
-	// Trim whitespace
-	name = strings.TrimSpace(name)
+	// Names can come from scraped pages: strip control/format characters and cap length.
+	name = SanitizeText(name, MaxTextRunes)
 
 	// Common normalizations
 	replacements := map[string]string{

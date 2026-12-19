@@ -280,7 +280,7 @@ func (t *Tracker) parseSearchResults(ncCode string, product NCProduct, html stri
 		stores.Each(func(j int, store *goquery.Selection) {
 			// Extract address
 			addressHTML, _ := store.Find("span.address").Html()
-			address := parseAddress(addressHTML)
+			address := tracker.SanitizeText(parseAddress(addressHTML), tracker.MaxTextRunes)
 
 			// Extract quantity
 			quantityText := store.Find("span.quantity").Text()
