@@ -103,6 +103,27 @@ An array of products. Only `code` (VA ABC's 6-digit product code) and `name` are
 - The original format, an object of code to name (`{"018006": "Buffalo Trace"}`), still works.
 - Codes must be 6 digits and unique; unknown fields are rejected to catch typos.
 
+## Updating the product list each quarter
+VA ABC publishes a price list every quarter. To turn it into `products.json`:
+1. Download the quarterly price list **(Excel)** from VA ABC's [Product List Downloads](https://www.abc.virginia.gov/products/products-faqs/product-downloads) page into `price-lists/`. The folder is gitignored; older files can stay.
+2. Preview, then apply:
+   ```bash
+   go run ./cmd/va-products -dry-run   # show what would change
+   go run ./cmd/va-products            # update products.json (previous version -> products.json.bak)
+   ```
+It uses the price list with the newest "Reported as of" date, and warns if a newer quarter has probably been published. By default it selects every whiskey heading (American, blended, Canadian, Irish, other, scotch; not moonshine) at 375ml and up. Change that with `-categories` and `-min-size`.
+
+The merge never deletes anything or changes a code's status:
+- New codes are added.
+- Existing codes are refreshed with the list's name, size, category and price.
+- `"source": "manual"` entries keep your values; only their blanks are filled.
+- Retired codes stay retired, even if they reappear in the list.
+- Codes missing from the list are kept and reported, and the stale tracker handles them.
+
+It reads only the downloaded file; nothing is fetched.
+
+Tracking more codes costs requests: about 1,900 whiskey codes is 10 VA requests per store per pull (200 codes each).
+
 ## Stale codes
 The VA ABC API answers every code it is asked about, even made-up ones, with a quantity (0 when it has none), so it can't tell you a code is retired. Instead, after every complete VA pull the tracker records in `va-product-status.json` when each code was last in stock at **any** store:
 - One bottle at one store keeps a code fresh. Pulls of any size record stock they find.
