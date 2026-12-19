@@ -11,6 +11,11 @@ on:
       - 'logo-icon.svg'
       - '.github/workflows/deploy-cloudflare.yml'
 
+permissions:
+  contents: read
+  actions: read        # download inventory artifacts from the refresh workflow
+  deployments: write   # wrangler-action reports the Pages deployment to GitHub
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
