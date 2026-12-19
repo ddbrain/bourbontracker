@@ -598,7 +598,9 @@
         let markers = [];
         let infoWindow;
         let allInventory = [];
-        let allProducts = {}; // Map of productId -> product info
+        // Lookup tables keyed by inventory fields use null-prototype objects so a
+        // product ID such as "__proto__" is an ordinary key, not Object.prototype.
+        let allProducts = Object.create(null); // productId -> product info
         let selectedProducts = new Set();
         let selectedRegion = 'all';
         let selectedListing = 'all';
@@ -823,7 +825,7 @@
 
         function populateProductSelector(inventory) {
             // Calculate products from ALL inventory (unfiltered)
-            const products = {};
+            const products = Object.create(null);
             inventory.forEach(item => {
                 const productId = item['bt.productId'];
                 const productName = item['bt.productName'];
@@ -894,7 +896,7 @@
             }
 
             // Calculate products from filtered inventory
-            const filteredProducts = {};
+            const filteredProducts = Object.create(null);
             filtered.forEach(item => {
                 const productId = item['bt.productId'];
                 const productName = item['bt.productName'];
@@ -1169,7 +1171,7 @@
             markers = [];
 
             // Group inventory by store location
-            const storeGroups = {};
+            const storeGroups = Object.create(null);
 
             inventory.forEach(item => {
                 const lat = item['geo.location'].lat;
