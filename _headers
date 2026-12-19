@@ -1,0 +1,9 @@
+# Cloudflare Pages response headers. The Content-Security-Policy itself lives in
+# a <meta> tag in index.html so it also applies to local and self-hosted serving;
+# these cover protections a meta tag cannot express.
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()

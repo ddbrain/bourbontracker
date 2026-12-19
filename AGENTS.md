@@ -3,7 +3,8 @@
 ## Project Structure & Module Organization
 - `cmd/`: Go entry points (`cmd/tracker`, `cmd/alerter`, `cmd/nc-scraper`).
 - `pkg/`: Core tracker logic and region implementations (e.g., `pkg/va/abc`, `pkg/nc/wake`).
-- `index.html`: Single-file web UI (CSS + JS + map logic).
+- `index.html`: Web UI markup and CSS, with a Content-Security-Policy that forbids inline scripts.
+- `app.js`: All UI JavaScript and map logic; attach event handlers here, never inline.
 - `cloudflare/` and `k8s/`: Deployment docs and Kubernetes manifests.
 - `config.example.js`, `subscriptions.example.json`: Local config templates; copy to `config.js`/`subscriptions.json`.
 - `test/`: Sample inventory and subscription JSONs for manual comparisons.
@@ -20,7 +21,7 @@
 ## Coding Style & Naming Conventions
 - Go code follows standard Go conventions; format with `gofmt`.
 - Package names are lowercase; exported identifiers use `CamelCase`.
-- Keep UI logic in `index.html` consistent with Go normalization rules (see `pkg/tracker`).
+- Keep UI logic in `app.js` consistent with Go normalization rules (see `pkg/tracker`).
 
 ## Testing Guidelines
 - No automated test suite in this repo.

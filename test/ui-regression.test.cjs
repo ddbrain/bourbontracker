@@ -4,11 +4,10 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-// Exercise the shipped inline application without a browser or third-party packages.
+// Exercise the shipped application script without a browser or third-party packages.
+const script = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+assert.ok(script.includes('function loadInventory'), 'app.js contains the inventory application');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const script = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
-    .map(match => match[1]).find(source => source.includes('function loadInventory'));
-assert.ok(script, 'The page contains its inventory application script');
 
 class Element {
     constructor(tagName = 'div') {
@@ -259,4 +258,10 @@ test('product IDs that name Object.prototype members do not pollute prototypes',
     assert.equal(app.run('typeof ({}).toString'), 'function');
     assert.equal(app.run('JSON.stringify(Object.keys(allProducts).sort())'), '["__proto__","constructor","normal","toString"]');
     assert.equal(app.run("allProducts['__proto__'].count"), 1);
+});
+
+test('index.html has no inline scripts or event handler attributes', () => {
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, 'inline <script> without src');
+    assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'inline on* event handler attribute');
+    assert.match(html, /<script src="app.js"><\/script>/);
 });

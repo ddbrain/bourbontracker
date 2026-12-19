@@ -7,6 +7,8 @@ on:
       - main
     paths:
       - 'index.html'
+      - 'app.js'
+      - '_headers'
       - 'favicon.svg'
       - 'logo-icon.svg'
       - '.github/workflows/deploy-cloudflare.yml'
@@ -46,13 +48,30 @@ jobs:
           fi
 
       - name: Prepare deployment with embedded API key
+        env:
+          # Passed via env rather than interpolated into the script, so the value
+          # is never parsed as shell syntax.
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: |
+          set -euo pipefail
+          # Google API keys are [A-Za-z0-9_-]; reject anything else rather than
+          # writing it into HTML.
+          if [[ ! "$GOOGLE_MAPS_API_KEY" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo "GOOGLE_MAPS_API_KEY is missing or has unexpected characters" >&2
+            exit 1
+          fi
           mkdir -p deploy
           # Copy static files
-          cp inventory-va.json inventory-nc.json favicon.svg social-preview.svg deploy/
+          cp app.js _headers inventory-va.json inventory-nc.json favicon.svg social-preview.svg deploy/
           cp logo*.svg deploy/
-          # Inject API key directly into index.html (bypasses Cloudflare Access issue)
-          sed 's|<script src="config.js".*</script>|<script>const GOOGLE_MAPS_API_KEY = "${{ secrets.GOOGLE_MAPS_API_KEY }}"; loadGoogleMaps();</script>|' index.html > deploy/index.html
+          # Write the key into the google-maps-api-key meta tag (no inline script, so
+          # the page's CSP can forbid them) and drop the local-only config.js tag.
+          sed -e "s|<meta name=\"google-maps-api-key\" content=\"\">|<meta name=\"google-maps-api-key\" content=\"${GOOGLE_MAPS_API_KEY}\">|" \
+              -e '/<script src="config.js"><\/script>/d' \
+              -e '/Local development only: config.js/d' \
+              index.html > deploy/index.html
+          grep -q 'name="google-maps-api-key" content="[A-Za-z0-9_-]' deploy/index.html
+          ! grep -q 'config.js' deploy/index.html
           ls -lah deploy/
 
       - name: Publish to Cloudflare Pages
