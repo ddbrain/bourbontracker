@@ -46,6 +46,9 @@ go build -o tracker ./cmd/tracker
 ./tracker -va=false -report -report-product blanton
 ./tracker -va=false -report -report-listing Allocation
 
+# Override request delays (minimum time between request starts)
+./tracker -va-delay 1s -wake -wake-delay 750ms
+
 # Custom product/store lists (VA ABC only)
 ./tracker -products custom-products.json -stores custom-stores
 ```
@@ -122,7 +125,7 @@ pkg/
 2. **VA ABC Tracker** (`pkg/va/abc/tracker.go`):
    - Uses numeric product codes (e.g., `018006` for Buffalo Trace)
    - Queries API: `https://www.abc.virginia.gov/webapi/inventory/mystore`
-   - 250ms delay between stores, exponential backoff on errors
+   - At least 500ms between request starts (`-va-delay`, `tracker.Pacer`), exponential backoff on errors
    - Skips stores after 5 consecutive failures
    - Returns coordinates from API
 
@@ -235,7 +238,7 @@ if *enableYourTracker {
 
 4. **Wake County coordinates missing**: New stores require manual geocoding via `scripts/update-wake-geocoding.sh`.
 
-5. **Rate limiting**: VA ABC API will return 429/503 if requests are too fast. Respect the 250ms delay.
+5. **Rate limiting**: VA ABC API will return 429/503 if requests are too fast. Keep request delays at or above the defaults in `pkg/tracker/pace.go`; never go below `MinRequestDelay` (100ms).
 
 6. **Mixed content warnings**: Always use HTTPS URLs for marker icons, not HTTP.
 

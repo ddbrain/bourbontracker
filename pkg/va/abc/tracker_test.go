@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ddbrain/bourbontracker/pkg/tracker"
 )
@@ -193,5 +194,44 @@ func TestUntrustedRecordsAreDropped(t *testing.T) {
 	}
 	if len(items) != 1 || items[0].ProductID != "P" || items[0].Quantity != 7 || items[0].ProductName != "Fixture" {
 		t.Fatalf("only the valid record should survive, got %+v", items)
+	}
+}
+
+func TestRequestDelaySpacesStoreRequests(t *testing.T) {
+	var starts []time.Time
+	stubHTTP(t, func(r *http.Request) (*http.Response, error) {
+		starts = append(starts, time.Now())
+		return response(200, `{"products":[]}`), nil
+	})
+	tr := testTracker([]string{"1", "2", "3"})
+	if err := tr.SetRequestDelay(tracker.MinRequestDelay); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tr.Track(); err != nil {
+		t.Fatal(err)
+	}
+	if len(starts) != 3 {
+		t.Fatalf("got %d requests, want 3", len(starts))
+	}
+	for i := 1; i < len(starts); i++ {
+		if gap := starts[i].Sub(starts[i-1]); gap < tracker.MinRequestDelay-5*time.Millisecond {
+			t.Fatalf("request %d started %v after the previous one; want at least %v", i, gap, tracker.MinRequestDelay)
+		}
+	}
+}
+
+func TestRequestDelayDefaultsAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(dir+"/stores", []byte("1\n"), 0o600)
+	os.WriteFile(dir+"/products.json", []byte(`{"P":"Fixture"}`), 0o600)
+	tr, err := New(dir+"/stores", dir+"/products.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr.RequestDelay() != tracker.DefaultVADelay {
+		t.Fatalf("default delay %v, want %v", tr.RequestDelay(), tracker.DefaultVADelay)
+	}
+	if err := tr.SetRequestDelay(time.Millisecond); err == nil || tr.RequestDelay() != tracker.DefaultVADelay {
+		t.Fatalf("1ms accepted or changed the delay: err=%v delay=%v", err, tr.RequestDelay())
 	}
 }

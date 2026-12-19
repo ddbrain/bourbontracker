@@ -119,6 +119,10 @@ Tested on python3.
 ./tracker -va=false -report -report-product blanton
 ./tracker -va=false -report -report-listing Allocation
 
+# Slow down requests: minimum time between request starts
+# (defaults 500ms for VA, 400ms for Wake; 100ms minimum)
+./tracker -va-delay 1s -wake -wake-delay 750ms
+
 # Custom product list (for VA ABC)
 ./tracker -products my-products.json
 
@@ -151,7 +155,7 @@ Tested on python3.
 - **Total Items**: 48,850+ tracked across both states
 - **Fresh Deployment**: ~36 minutes (full scan of all products)
 - **Scheduled Runs**: ~3-5 minutes (with smart caching)
-- **Rate Limiting**: Conservative (3 concurrent, 1 second delay) to prevent 429 errors
+- **Rate Limiting**: 3 searches in flight sharing one pacer; at least 400ms between request starts by default (`-wake-delay`)
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for details on adding new states/counties.
 

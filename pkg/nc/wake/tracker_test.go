@@ -7,9 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/ddbrain/bourbontracker/pkg/tracker"
 )
 
 type stubTransport func(*http.Request) (*http.Response, error)
@@ -191,5 +195,43 @@ func TestNewRejectsInvalidProductEntries(t *testing.T) {
 func TestCheckedInProductListIsValid(t *testing.T) {
 	if _, err := New("../../../nc-products.json"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestParallelSearchesShareOneRequestDelay(t *testing.T) {
+	var mu sync.Mutex
+	var starts []time.Time
+	products := map[string]NCProduct{}
+	for i := 0; i < 5; i++ {
+		products[fmt.Sprint(i)] = NCProduct{}
+	}
+	tr := &Tracker{products: products, client: &http.Client{Transport: stubTransport(func(r *http.Request) (*http.Response, error) {
+		mu.Lock()
+		starts = append(starts, time.Now())
+		mu.Unlock()
+		return response(200, noMatchHTML), nil
+	})}}
+	if err := tr.SetRequestDelay(tracker.MinRequestDelay); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tr.Track(); err != nil {
+		t.Fatal(err)
+	}
+	sort.Slice(starts, func(i, j int) bool { return starts[i].Before(starts[j]) })
+	for i := 1; i < len(starts); i++ {
+		if gap := starts[i].Sub(starts[i-1]); gap < tracker.MinRequestDelay-5*time.Millisecond {
+			t.Fatalf("searches %d and %d started %v apart; want at least %v", i-1, i, gap, tracker.MinRequestDelay)
+		}
+	}
+}
+
+func TestWakeRequestDelayValidation(t *testing.T) {
+	tr := &Tracker{}
+	tr.config.RequestDelay = tracker.DefaultWakeDelay
+	if err := tr.SetRequestDelay(10 * time.Millisecond); err == nil || tr.RequestDelay() != tracker.DefaultWakeDelay {
+		t.Fatalf("10ms accepted or changed the delay: err=%v", err)
+	}
+	if err := tr.SetRequestDelay(2 * time.Second); err != nil || tr.RequestDelay() != 2*time.Second {
+		t.Fatalf("2s rejected: err=%v", err)
 	}
 }

@@ -75,7 +75,7 @@ type InventoryItem struct {
 
 **Implementation:**
 - HTTP requests with User-Agent headers
-- 250ms rate limiting between requests
+- At least 500ms between request starts by default (`-va-delay`)
 - Exponential backoff for failed requests
 - Skip stores after 5 failed attempts
 
@@ -204,7 +204,7 @@ Each county may have completely different inventory systems.
 
 ```go
 type Config struct {
-    BaseDelay  time.Duration  // Delay between requests (250ms)
+    RequestDelay time.Duration // Minimum time between request starts (per tracker default)
     MaxRetries int            // Max retries per store (5)
     Timeout    time.Duration  // HTTP timeout (30s)
 }

@@ -48,8 +48,9 @@ const MaxQuantity = 10000
 
 // Config holds common configuration for all trackers
 type Config struct {
-	// BaseDelay is the delay between requests to avoid rate limiting
-	BaseDelay time.Duration
+	// RequestDelay is the minimum time between request starts (see Pacer).
+	// Each tracker sets its own default.
+	RequestDelay time.Duration
 
 	// MaxRetries is the maximum number of retries per store
 	MaxRetries int
@@ -61,7 +62,6 @@ type Config struct {
 // DefaultConfig returns sensible defaults
 func DefaultConfig() Config {
 	return Config{
-		BaseDelay:  250 * time.Millisecond,
 		MaxRetries: 5,
 		Timeout:    30 * time.Second,
 	}
