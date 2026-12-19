@@ -1,6 +1,7 @@
 package abc
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -233,5 +234,122 @@ func TestRequestDelayDefaultsAndValidation(t *testing.T) {
 	}
 	if err := tr.SetRequestDelay(time.Millisecond); err == nil || tr.RequestDelay() != tracker.DefaultVADelay {
 		t.Fatalf("1ms accepted or changed the delay: err=%v delay=%v", err, tr.RequestDelay())
+	}
+}
+
+// batchTracker returns a tracker for the given stores with n product codes.
+func batchTracker(stores []string, n int) *Tracker {
+	tr := testTracker(stores)
+	tr.products = map[string]string{}
+	for i := 0; i < n; i++ {
+		tr.products[fmt.Sprintf("%06d", i)] = fmt.Sprintf("Product %d", i)
+	}
+	return tr
+}
+
+func inStock(codes []string) string {
+	var parts []string
+	for _, c := range codes {
+		parts = append(parts, fmt.Sprintf(`{"productId":%q,"storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":1}}`, c))
+	}
+	return `{"products":[` + strings.Join(parts, ",") + `]}`
+}
+
+func TestProductCodesAreBatched(t *testing.T) {
+	seen := map[string]int{}
+	requests := 0
+	stubHTTP(t, func(r *http.Request) (*http.Response, error) {
+		requests++
+		if len(r.URL.RawQuery) > 2048 {
+			t.Errorf("query is %d characters; want <= 2048", len(r.URL.RawQuery))
+		}
+		codes := strings.Split(r.URL.Query().Get("productCodes"), ",")
+		if len(codes) > DefaultBatchSize {
+			t.Errorf("batch has %d codes; want <= %d", len(codes), DefaultBatchSize)
+		}
+		for _, c := range codes {
+			seen[c]++
+		}
+		return response(200, inStock(codes)), nil
+	})
+	tr := batchTracker([]string{"32"}, 450)
+	if got := tr.RequestsPerStore(); got != 3 {
+		t.Fatalf("RequestsPerStore = %d, want 3", got)
+	}
+	items, err := tr.Track()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if requests != 3 || len(seen) != 450 || len(items) != 450 {
+		t.Fatalf("requests=%d distinct codes=%d items=%d; want 3, 450, 450", requests, len(seen), len(items))
+	}
+	for c, n := range seen {
+		if n != 1 {
+			t.Fatalf("code %s sent %d times", c, n)
+		}
+	}
+}
+
+func TestFailedBatchRetriesOnlyThatBatch(t *testing.T) {
+	var batches []string
+	failed := false
+	stubHTTP(t, func(r *http.Request) (*http.Response, error) {
+		codes := r.URL.Query().Get("productCodes")
+		batches = append(batches, codes[:6])
+		if strings.HasPrefix(codes, "000002") && !failed {
+			failed = true
+			return response(503, "busy"), nil
+		}
+		return response(200, inStock(strings.Split(codes, ","))), nil
+	})
+	tr := batchTracker([]string{"32"}, 5)
+	if err := tr.SetBatchSize(2); err != nil {
+		t.Fatal(err)
+	}
+	items, err := tr.Track()
+	if err != nil || len(items) != 5 {
+		t.Fatalf("items=%d err=%v", len(items), err)
+	}
+	want := []string{"000000", "000002", "000002", "000004"}
+	if !reflect.DeepEqual(batches, want) {
+		t.Fatalf("batches %v, want %v", batches, want)
+	}
+}
+
+func TestNonexistentStoreInLaterBatchDropsItsEarlierItems(t *testing.T) {
+	stubHTTP(t, func(r *http.Request) (*http.Response, error) {
+		store, codes := r.URL.Query().Get("storeNumbers"), r.URL.Query().Get("productCodes")
+		if store == "78" && strings.HasPrefix(codes, "000002") {
+			return response(400, "No Store exists for store number &#39;078&#39;"), nil
+		}
+		return response(200, inStock(strings.Split(codes, ","))), nil
+	})
+	tr := batchTracker([]string{"78", "32"}, 4)
+	if err := tr.SetBatchSize(2); err != nil {
+		t.Fatal(err)
+	}
+	items, err := tr.Track()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if it.StoreID != "32" {
+			t.Fatalf("kept item from nonexistent store: %+v", it)
+		}
+	}
+	if len(items) != 4 {
+		t.Fatalf("got %d items from store 32, want 4", len(items))
+	}
+}
+
+func TestSetBatchSizeBounds(t *testing.T) {
+	tr := testTracker(nil)
+	for _, n := range []int{0, -1, MaxBatchSize + 1} {
+		if err := tr.SetBatchSize(n); err == nil {
+			t.Fatalf("batch size %d accepted", n)
+		}
+	}
+	if err := tr.SetBatchSize(MaxBatchSize); err != nil {
+		t.Fatal(err)
 	}
 }
