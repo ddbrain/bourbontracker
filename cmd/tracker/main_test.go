@@ -289,3 +289,59 @@ func TestReportOnlyCLIMakesNoNetworkRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestFetchFalseOverridesEnabledTrackers(t *testing.T) {
+	if dir := os.Getenv("TRACKER_TEST_NO_FETCH_DIR"); dir != "" {
+		*fetch = false
+		*enableVA, *enableWake = true, true // fetching must stay off anyway
+		*showReport = os.Getenv("TRACKER_TEST_NO_FETCH_REPORT") == "1"
+		*storesFile, *productsFile = filepath.Join(dir, "missing-stores"), filepath.Join(dir, "missing-products.json")
+		*ncProductsFile = filepath.Join(dir, "missing-nc-products.json")
+		*outputVAFile, *outputNCFile = filepath.Join(dir, "inventory-va.json"), filepath.Join(dir, "inventory-nc.json")
+		http.DefaultTransport = stubTransport(func(r *http.Request) (*http.Response, error) {
+			fmt.Fprintf(os.Stderr, "UNEXPECTED REQUEST %s\n", r.URL)
+			os.Exit(3)
+			return nil, nil
+		})
+		os.Args = []string{"tracker"}
+		main()
+		return
+	}
+
+	dir := t.TempDir()
+	va := `[{"bt.productName":"Blanton's Gold","bt.productId":"016850","bt.state":"VA","bt.storeId":"32","bt.quantity":4,"@timestamp":"2026-12-01T12:00:00Z"}]`
+	nc := `[{"bt.productName":"Weller 12","bt.productId":"wake-00026","bt.state":"NC","bt.county":"Wake","bt.storeId":"1 Main St","bt.listingType":"Allocation","bt.quantity":2,"@timestamp":"2026-12-01T12:00:00Z"}]`
+	writeFile(t, filepath.Join(dir, "inventory-va.json"), va)
+	writeFile(t, filepath.Join(dir, "inventory-nc.json"), nc)
+
+	for _, tc := range []struct {
+		report         string
+		want, unwanted []string
+	}{
+		{"0", []string{"VA data: ", "NC data: ", "Add -report"}, []string{"Blanton's Gold:"}},
+		{"1", []string{"Blanton's Gold: 4 bottles", "Weller 12: 2 bottles"}, []string{"Add -report"}},
+	} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestFetchFalseOverridesEnabledTrackers$")
+		cmd.Env = append(os.Environ(), "TRACKER_TEST_NO_FETCH_DIR="+dir, "TRACKER_TEST_NO_FETCH_REPORT="+tc.report)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("report=%s: err=%v output=%s", tc.report, err, output)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(string(output), w) {
+				t.Fatalf("report=%s: missing %q in:\n%s", tc.report, w, output)
+			}
+		}
+		for _, u := range append(tc.unwanted, "UNEXPECTED REQUEST", "Running ") {
+			if strings.Contains(string(output), u) {
+				t.Fatalf("report=%s: unexpected %q in:\n%s", tc.report, u, output)
+			}
+		}
+	}
+	for name, want := range map[string]string{"inventory-va.json": va, "inventory-nc.json": nc} {
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || string(got) != want {
+			t.Fatalf("%s changed: err=%v got=%s", name, err, got)
+		}
+	}
+}
