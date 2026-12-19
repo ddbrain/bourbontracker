@@ -107,8 +107,18 @@ Tested on python3.
 # Wake County NC only
 ./tracker -va=false -wake
 
-# Custom output file
-./tracker -output my-inventory.json
+# Custom output files
+./tracker -output-va my-va.json -output-nc my-nc.json
+
+# Print a text report after the run (no map needed)
+./tracker -report
+
+# Report on existing inventory files only: no network requests
+./tracker -va=false -report
+
+# Filter the report by product name/ID, or by NC listing type
+./tracker -va=false -report -report-product blanton
+./tracker -va=false -report -report-listing Allocation
 
 # Custom product list (for VA ABC)
 ./tracker -products my-products.json
