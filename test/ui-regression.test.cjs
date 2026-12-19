@@ -83,6 +83,7 @@ function application(fetch) {
     const map = { fitBounds() {}, setZoom() {}, getZoom: () => 7 };
     const context = vm.createContext({
         console: { log() {}, error() {}, warn() {} },
+        URL,
         URLSearchParams,
         AbortController,
         setTimeout,
@@ -213,4 +214,34 @@ test('stores with identical IDs in different states count separately', () => {
     ];
     app.run('allInventory = fixture; updateStats(allInventory)');
     assert.equal(String(app.getElement('stores-count').textContent), '2');
+});
+
+test('store popups render scraped inventory fields as text, not HTML', () => {
+    const app = application(async () => response([]));
+    let rendered;
+    app.context.capture = content => { rendered = content; };
+    const payload = '<img src=x onerror="alert(1)">';
+    app.context.store = {
+        storeId: '<script>alert(1)</script>',
+        state: 'NC',
+        county: '<b>Wake</b>',
+        items: [
+            { ...inventoryItem('NC', payload), 'bt.productName': payload, 'bt.storeurl': 'javascript:alert(1)' },
+            { ...inventoryItem('NC', 'safe'), 'bt.storeurl': 'https://wakeabc.com/search-our-inventory/' }
+        ]
+    };
+    app.run('infoWindow = { setContent: capture, open() {} }; showInfoWindow({}, store)');
+
+    assert.equal(typeof rendered, 'object', 'popup content is a DOM node, not an HTML string');
+    const nodes = [];
+    const walk = node => { nodes.push(node); node.children.forEach(walk); };
+    walk(rendered);
+    assert.ok(nodes.every(node => node.innerHTML === ''), 'no popup node is populated with innerHTML');
+    const texts = nodes.map(node => node.textContent);
+    assert.ok(texts.includes('Store #<script>alert(1)</script>'));
+    assert.ok(texts.includes('<b>Wake</b> County, NC'));
+    assert.ok(texts.includes(payload));
+    const links = nodes.filter(node => node.tagName === 'A');
+    assert.equal(links.length, 1, 'the javascript: store URL is not linked');
+    assert.equal(links[0].href, 'https://wakeabc.com/search-our-inventory/');
 });

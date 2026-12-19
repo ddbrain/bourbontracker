@@ -1220,36 +1220,67 @@
             }
         }
 
+        // Build a DOM element whose text is set with textContent, never parsed as HTML.
+        // Inventory fields come from scraped third-party pages and APIs.
+        function createTextElement(tag, text, className, cssText) {
+            const element = document.createElement(tag);
+            if (className) element.className = className;
+            if (cssText) element.style.cssText = cssText;
+            if (text !== undefined) element.textContent = String(text);
+            return element;
+        }
+
+        // Only link to absolute https URLs so a scraped value cannot inject javascript: or data: links.
+        function safeExternalUrl(value) {
+            try {
+                const url = new URL(String(value));
+                return url.protocol === 'https:' ? url.href : null;
+            } catch (error) {
+                return null;
+            }
+        }
+
         function showInfoWindow(marker, store) {
-            let content = `<div class="info-window">`;
-            content += `<h3>Store #${store.storeId}</h3>`;
+            const content = createTextElement('div', undefined, 'info-window');
+            content.appendChild(createTextElement('h3', `Store #${store.storeId}`));
 
             // Show state/county for NC stores
             if (store.state === 'NC' && store.county) {
-                content += `<p style="color: #526570; font-size: 14px; margin: 5px 0 15px 0;">${store.county} County, ${store.state}</p>`;
+                content.appendChild(createTextElement('p', `${store.county} County, ${store.state}`, '',
+                    'color: #526570; font-size: 14px; margin: 5px 0 15px 0;'));
             }
 
             store.items.forEach(item => {
-                const quantityClass = item['bt.quantity'] > 5 ? 'quantity-high' :
-                                     item['bt.quantity'] > 2 ? 'quantity-medium' : 'quantity-low';
+                const quantity = Number(item['bt.quantity']);
+                const quantityClass = quantity > 5 ? 'quantity-high' :
+                                     quantity > 2 ? 'quantity-medium' : 'quantity-low';
 
-                content += `
-                    <div style="margin: 15px 0; padding: 10px 0; border-top: 2px solid #ecf0f1;">
-                        <div style="font-weight: 600; color: #2c3e50; margin-bottom: 8px;">${item['bt.productName']}</div>
-                        <div class="info-detail">
-                            <span class="info-label">Quantity:</span>
-                            <span class="info-value ${quantityClass}">${item['bt.quantity']}</span>
-                        </div>
-                        <div class="info-detail">
-                            <span class="info-label">Product ID:</span>
-                            <span class="info-value">${item['bt.productId']}</span>
-                        </div>
-                        <a href="${item['bt.storeurl']}" target="_blank" rel="noopener noreferrer" class="store-link">View on ABC Website</a>
-                    </div>
-                `;
+                const entry = createTextElement('div', undefined, '',
+                    'margin: 15px 0; padding: 10px 0; border-top: 2px solid #ecf0f1;');
+                entry.appendChild(createTextElement('div', item['bt.productName'], '',
+                    'font-weight: 600; color: #2c3e50; margin-bottom: 8px;'));
+
+                const quantityRow = createTextElement('div', undefined, 'info-detail');
+                quantityRow.appendChild(createTextElement('span', 'Quantity:', 'info-label'));
+                quantityRow.appendChild(createTextElement('span', item['bt.quantity'], `info-value ${quantityClass}`));
+                entry.appendChild(quantityRow);
+
+                const productRow = createTextElement('div', undefined, 'info-detail');
+                productRow.appendChild(createTextElement('span', 'Product ID:', 'info-label'));
+                productRow.appendChild(createTextElement('span', item['bt.productId'], 'info-value'));
+                entry.appendChild(productRow);
+
+                const storeUrl = safeExternalUrl(item['bt.storeurl']);
+                if (storeUrl) {
+                    const link = createTextElement('a', 'View on ABC Website', 'store-link');
+                    link.href = storeUrl;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    entry.appendChild(link);
+                }
+
+                content.appendChild(entry);
             });
-
-            content += `</div>`;
 
             infoWindow.setContent(content);
             infoWindow.open(map, marker);
