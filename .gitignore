@@ -36,3 +36,8 @@ config.js
 
 # VA ABC quarterly price lists (downloaded by hand; input to the product list generator)
 price-lists/
+
+# Local tracker state
+va-product-status.json
+*.bak
+*.tmp
