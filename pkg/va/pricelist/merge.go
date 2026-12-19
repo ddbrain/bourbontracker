@@ -59,7 +59,7 @@ type Changes struct {
 //   - "manual" entries are yours: only their empty size, category or price
 //     are filled in.
 //   - Other entries found anywhere in the price list get its name, size,
-//     category, price and source; status, keep and retirement are kept.
+//     category, price and source; status, keep, rare and retirement are kept.
 //   - Entries missing from the price list are kept unchanged and reported,
 //     so the stale tracker and -review-stale decide what to retire.
 func Merge(existing []abc.Product, pl *PriceList, opts Options) ([]abc.Product, Changes) {

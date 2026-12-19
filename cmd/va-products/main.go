@@ -3,6 +3,8 @@
 //
 //	go run ./cmd/va-products            # newest list in price-lists/
 //	go run ./cmd/va-products -dry-run   # show the changes only
+//	go run ./cmd/va-products -mark-rare 016850,018416   # flag bottles as rare
+//	go run ./cmd/va-products -list-rare
 package main
 
 import (
@@ -40,8 +42,20 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) error {
 	minSize := flags.String("min-size", pricelist.DefaultMinSize, "Smallest bottle to include, e.g. 375ml or 1L")
 	dryRun := flags.Bool("dry-run", false, "Show the changes without writing products.json")
 	verbose := flags.Bool("v", false, "List every added and renamed product")
+	markRare := flags.String("mark-rare", "", "Comma-separated product codes to flag as rare (edits -products only; no price list needed)")
+	unmarkRare := flags.String("unmark-rare", "", "Comma-separated product codes to clear the rare flag from")
+	listRare := flags.Bool("list-rare", false, "List the products flagged as rare and exit")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("unexpected arguments: %s", strings.Join(flags.Args(), " "))
+	}
+	if *listRare {
+		return listRareProducts(stdout, *productsFile)
+	}
+	if *markRare != "" || *unmarkRare != "" {
+		return setRare(stdout, *productsFile, *markRare, *unmarkRare, *dryRun)
 	}
 	minML, err := pricelist.ParseSize(*minSize)
 	if err != nil {
@@ -116,13 +130,19 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) error {
 		fmt.Fprintf(stdout, "Dry run: %s not changed.\n", *productsFile)
 		return nil
 	}
+	return save(stdout, *productsFile, original, merged)
+}
+
+// save writes products to path, keeping the previous contents as path.bak.
+// It writes nothing when the result is identical to original.
+func save(stdout io.Writer, path string, original []byte, products []abc.Product) error {
 	tmp, err := os.CreateTemp("", "va-products-*.json")
 	if err != nil {
 		return err
 	}
 	tmp.Close()
 	defer os.Remove(tmp.Name())
-	if err := abc.SaveProducts(tmp.Name(), merged); err != nil {
+	if err := abc.SaveProducts(tmp.Name(), products); err != nil {
 		return err
 	}
 	updated, err := os.ReadFile(tmp.Name())
@@ -130,20 +150,20 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) error {
 		return err
 	}
 	if bytes.Equal(updated, original) {
-		fmt.Fprintf(stdout, "No changes: %s is already up to date.\n", *productsFile)
+		fmt.Fprintf(stdout, "No changes: %s is already up to date.\n", path)
 		return nil
 	}
 	if original != nil {
-		backup := *productsFile + ".bak"
+		backup := path + ".bak"
 		if err := os.WriteFile(backup, original, 0o644); err != nil {
 			return fmt.Errorf("writing backup %s: %w", backup, err)
 		}
 		defer fmt.Fprintf(stdout, "Previous version saved as %s.\n", backup)
 	}
-	if err := abc.SaveProducts(*productsFile, merged); err != nil {
+	if err := abc.SaveProducts(path, products); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Saved %s.\n", *productsFile)
+	fmt.Fprintf(stdout, "Saved %s.\n", path)
 	return nil
 }
 
@@ -198,4 +218,102 @@ func printChanges(w io.Writer, productsFile string, ch pricelist.Changes, verbos
 	section("Not in this price list (kept; the stale tracker flags them if they stay out of stock)", ch.NotListed)
 	section("Dropped from the price list since the last update (kept)", ch.Dropped)
 	section(`Retired but back in the price list (still retired; set "status" to "" to track again)`, ch.Returned)
+}
+
+// splitCodes parses a comma-separated list of product codes.
+func splitCodes(list string) []string {
+	var codes []string
+	for _, c := range strings.Split(list, ",") {
+		if c = strings.TrimSpace(c); c != "" {
+			codes = append(codes, c)
+		}
+	}
+	return codes
+}
+
+// setRare sets or clears the rare flag on existing products. Every code must
+// already be in the file; nothing is written if any is unknown.
+func setRare(stdout io.Writer, path, mark, unmark string, dryRun bool) error {
+	original, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	products, err := abc.ParseProducts(original)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	index := make(map[string]int, len(products))
+	for i, p := range products {
+		index[p.Code] = i
+	}
+	want := map[string]bool{}
+	for _, c := range splitCodes(mark) {
+		want[c] = true
+	}
+	for _, c := range splitCodes(unmark) {
+		if want[c] {
+			return fmt.Errorf("code %s is in both -mark-rare and -unmark-rare", c)
+		}
+		want[c] = false
+	}
+	var unknown []string
+	for c := range want {
+		if _, ok := index[c]; !ok {
+			unknown = append(unknown, c)
+		}
+	}
+	if len(unknown) > 0 {
+		sort.Strings(unknown)
+		return fmt.Errorf("not in %s (run va-products first to add them): %s", path, strings.Join(unknown, ", "))
+	}
+	codes := make([]string, 0, len(want))
+	for c := range want {
+		codes = append(codes, c)
+	}
+	sort.Strings(codes)
+	for _, c := range codes {
+		p := &products[index[c]]
+		switch {
+		case p.Rare == want[c]:
+			fmt.Fprintf(stdout, "  unchanged  %s  %s\n", p.Code, describe(*p))
+		case want[c]:
+			fmt.Fprintf(stdout, "  rare       %s  %s\n", p.Code, describe(*p))
+		default:
+			fmt.Fprintf(stdout, "  not rare   %s  %s\n", p.Code, describe(*p))
+		}
+		p.Rare = want[c]
+	}
+	if dryRun {
+		fmt.Fprintf(stdout, "Dry run: %s not changed.\n", path)
+		return nil
+	}
+	return save(stdout, path, original, products)
+}
+
+func listRareProducts(stdout io.Writer, path string) error {
+	products, err := abc.LoadProducts(path)
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, p := range products {
+		if !p.Rare {
+			continue
+		}
+		n++
+		status := ""
+		if p.Retired() {
+			status = "  (retired)"
+		}
+		fmt.Fprintf(stdout, "  %s  %s%s\n", p.Code, describe(p), status)
+	}
+	fmt.Fprintf(stdout, "%d of %d products in %s are rare.\n", n, len(products), path)
+	return nil
+}
+
+func describe(p abc.Product) string {
+	if p.Size == "" {
+		return p.Name
+	}
+	return p.Name + " (" + p.Size + ")"
 }
