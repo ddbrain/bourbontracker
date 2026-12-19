@@ -52,6 +52,10 @@ go build -o tracker ./cmd/tracker
 # Override request delays (minimum time between request starts)
 ./tracker -va-delay 1s -wake -wake-delay 750ms
 
+# VA ABC product codes per request (default and maximum 200).
+# Each store takes one request per batch; lower it if VA ABC rejects long requests.
+./tracker -va-batch-size 100
+
 # Custom product/store lists (VA ABC only)
 ./tracker -products custom-products.json -stores custom-stores
 ```
@@ -128,6 +132,7 @@ pkg/
 2. **VA ABC Tracker** (`pkg/va/abc/tracker.go`):
    - Uses numeric product codes (e.g., `018006` for Buffalo Trace)
    - Queries API: `https://www.abc.virginia.gov/webapi/inventory/mystore`
+   - Product codes sent in sorted batches of up to 200 per request (`-va-batch-size`); a store counts only when all its batches succeed
    - At least 500ms between request starts (`-va-delay`, `tracker.Pacer`), exponential backoff on errors
    - Skips stores after 5 consecutive failures
    - Returns coordinates from API

@@ -126,6 +126,10 @@ Tested on python3.
 # (defaults 500ms for VA, 400ms for Wake; 100ms minimum)
 ./tracker -va-delay 1s -wake -wake-delay 750ms
 
+# VA ABC product codes per request (default and maximum 200).
+# Each store takes one request per batch; lower it if VA ABC rejects long requests.
+./tracker -va-batch-size 100
+
 # Custom product list (for VA ABC)
 ./tracker -products my-products.json
 
