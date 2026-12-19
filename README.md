@@ -103,6 +103,20 @@ An array of products. Only `code` (VA ABC's 6-digit product code) and `name` are
 - The original format, an object of code to name (`{"018006": "Buffalo Trace"}`), still works.
 - Codes must be 6 digits and unique; unknown fields are rejected to catch typos.
 
+## Stale codes
+The VA ABC API answers every code it is asked about, even made-up ones, with a quantity (0 when it has none), so it can't tell you a code is retired. Instead, after every complete VA pull the tracker records in `va-product-status.json` when each code was last in stock at **any** store:
+- One bottle at one store keeps a code fresh. Pulls of any size record stock they find.
+- Only **wide** pulls, checking at least 50 stores (`-stale-min-stores`), count as evidence that a code is out of stock everywhere. Smaller pulls' zeros are ignored.
+- A code is listed at the end of a pull once wide pulls spanning 30 days (`-stale-days`) have found no stock anywhere since it was last seen. Days with only small pulls never count.
+- Pulls that fail partway are never recorded.
+- "Anywhere" means the stores in your store list. Tip: pull nearby stores daily for shopping and the full list weekly for stale tracking.
+
+Pulls never change `products.json`. To act on the list:
+```bash
+./tracker -review-stale        # interactive; no network requests
+```
+For each code, choose **r**etire (kept in the file with the date and reason, never requested again), **k**eep (`"keep": true`, never suggested again, e.g. lottery bottles), **s**kip, or **q**uit. The previous file is saved as `products.json.bak`. To undo a retirement, set `"status"` back to `""`.
+
 # Generate List of Stores
 ```go run generateStoreList.go```
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/ddbrain/bourbontracker/pkg/nc/wake"
 	"github.com/ddbrain/bourbontracker/pkg/tracker"
+	vaabc "github.com/ddbrain/bourbontracker/pkg/va/abc"
 )
 
 func TestLoadExistingInventoryUsesActiveFilename(t *testing.T) {
@@ -205,6 +207,7 @@ func TestNonexistentVAStoreDoesNotBlockWakeCLI(t *testing.T) {
 		*storesFile, *productsFile = filepath.Join(dir, "stores"), filepath.Join(dir, "products.json")
 		*ncProductsFile = filepath.Join(dir, "nc-products.json")
 		*outputVAFile, *outputNCFile = filepath.Join(dir, "inventory-va.json"), filepath.Join(dir, "inventory-nc.json")
+		*vaStatusFile = filepath.Join(dir, "va-product-status.json")
 		http.DefaultTransport = stubTransport(func(r *http.Request) (*http.Response, error) {
 			status, body := 200, `<div id="productSearchResults"><p>Sorry, your search did not return any results.</p></div>`
 			if r.URL.Host == "www.abc.virginia.gov" {
@@ -343,5 +346,137 @@ func TestFetchFalseOverridesEnabledTrackers(t *testing.T) {
 		if err != nil || string(got) != want {
 			t.Fatalf("%s changed: err=%v got=%s", name, err, got)
 		}
+	}
+}
+
+func TestPullRecordsStaleStatusAndListsCandidates(t *testing.T) {
+	if dir := os.Getenv("TRACKER_TEST_STALE_DIR"); dir != "" {
+		*enableVA, *enableWake = true, false
+		*storesFile, *productsFile = filepath.Join(dir, "stores"), filepath.Join(dir, "products.json")
+		*outputVAFile, *vaStatusFile = filepath.Join(dir, "inventory-va.json"), filepath.Join(dir, "status.json")
+		if os.Getenv("TRACKER_TEST_STALE_MIN1") == "1" {
+			*staleMinStores = 1
+		}
+		http.DefaultTransport = stubTransport(func(r *http.Request) (*http.Response, error) {
+			body := `{"products":[{"productId":"018006","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":4}},` +
+				`{"productId":"021540","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":0}}]}`
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})
+		os.Args = []string{"tracker"}
+		main()
+		return
+	}
+	old := time.Now().AddDate(0, 0, -40).Format("2006-01-02")
+	today := time.Now().Format("2006-01-02")
+	products := `{"018006":"Buffalo Trace","021540":"Stagg Jr."}`
+	seeded := `{"codes":{"021540":{"first_checked":"` + old + `","last_checked":"` + old + `","first_wide_checked":"` + old + `","last_wide_checked":"` + old + `"}}}`
+
+	run := func(t *testing.T, min1 string) (string, vaabc.StatusFile, string) {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, "stores"), "32\n")
+		writeFile(t, filepath.Join(dir, "products.json"), products)
+		writeFile(t, filepath.Join(dir, "status.json"), seeded)
+		cmd := exec.Command(os.Args[0], "-test.run=^TestPullRecordsStaleStatusAndListsCandidates$")
+		cmd.Env = append(os.Environ(), "TRACKER_TEST_STALE_DIR="+dir, "TRACKER_TEST_STALE_MIN1="+min1)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("pull failed: %v\n%s", err, output)
+		}
+		data, _ := os.ReadFile(filepath.Join(dir, "status.json"))
+		var status vaabc.StatusFile
+		if err := json.Unmarshal(data, &status); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := os.ReadFile(filepath.Join(dir, "products.json"))
+		return string(output), status, string(got)
+	}
+
+	t.Run("wide pull lists candidates", func(t *testing.T) {
+		output, status, got := run(t, "1")
+		if !strings.Contains(output, "1 VA codes look retired (no stock in pulls of 1+ stores for 30+ days)") || !strings.Contains(output, "021540") || !strings.Contains(output, "-review-stale") {
+			t.Fatalf("candidate summary missing:\n%s", output)
+		}
+		if bt := status.Codes["018006"]; bt.LastInStock != today || bt.FirstChecked != today || bt.LastWideChecked != today {
+			t.Fatalf("Buffalo Trace not recorded: %+v", bt)
+		}
+		if st := status.Codes["021540"]; st.FirstWideChecked != old || st.LastWideChecked != today || st.LastInStock != "" {
+			t.Fatalf("Stagg Jr. status wrong: %+v", st)
+		}
+		if got != products {
+			t.Fatalf("a pull modified products.json: %s", got)
+		}
+	})
+	t.Run("small pull is not evidence", func(t *testing.T) {
+		output, status, got := run(t, "0") // default -stale-min-stores 50, 1 store checked
+		if strings.Contains(output, "look retired") || !strings.Contains(output, "checked 1 stores (fewer than -stale-min-stores 50)") {
+			t.Fatalf("small pull handled wrong:\n%s", output)
+		}
+		if st := status.Codes["021540"]; st.LastWideChecked != old || st.LastChecked != today {
+			t.Fatalf("small pull moved wide dates: %+v", st)
+		}
+		if bt := status.Codes["018006"]; bt.LastInStock != today || bt.FirstWideChecked != "" {
+			t.Fatalf("stock from small pull not recorded: %+v", bt)
+		}
+		if got != products {
+			t.Fatalf("a pull modified products.json: %s", got)
+		}
+	})
+}
+
+func TestRunReviewSavesDecisionsWithBackup(t *testing.T) {
+	dir := t.TempDir()
+	prevProducts, prevStatus := *productsFile, *vaStatusFile
+	t.Cleanup(func() { *productsFile, *vaStatusFile = prevProducts, prevStatus })
+	*productsFile, *vaStatusFile = filepath.Join(dir, "products.json"), filepath.Join(dir, "status.json")
+	legacy := `{"018006":"Buffalo Trace","021540":"Stagg Jr."}`
+	writeFile(t, *productsFile, legacy)
+	writeFile(t, *vaStatusFile, `{"updated":"2026-12-19","stores_checked":20,"wide_pull_stores":20,"min_stores":20,"codes":{`+
+		`"018006":{"first_checked":"2026-10-01","last_checked":"2026-12-19","last_in_stock":"2026-12-19","stores_in_stock_last":3,"first_wide_checked":"2026-10-01","last_wide_checked":"2026-12-19"},`+
+		`"021540":{"first_checked":"2026-10-01","last_checked":"2026-12-19","first_wide_checked":"2026-10-01","last_wide_checked":"2026-12-19"}}}`)
+
+	var out bytes.Buffer
+	now := time.Date(2026, 12, 19, 15, 0, 0, 0, time.UTC)
+	if err := runReview(strings.NewReader("r\n"), &out, now); err != nil {
+		t.Fatal(err)
+	}
+	if backup, _ := os.ReadFile(*productsFile + ".bak"); string(backup) != legacy {
+		t.Fatalf("backup is not the original file: %s", backup)
+	}
+	products, err := vaabc.LoadProducts(*productsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(products) != 2 || products[0].Retired() || !products[1].Retired() || products[1].RetiredOn != "2026-12-19" {
+		t.Fatalf("decisions not saved: %+v", products)
+	}
+	if !strings.Contains(out.String(), "Retired 1, kept 0, skipped 0") || !strings.Contains(out.String(), "any of the 20 stores checked") {
+		t.Fatalf("summary missing:\n%s", out.String())
+	}
+
+	// Nothing left to review: no prompt, no rewrite.
+	out.Reset()
+	before, _ := os.ReadFile(*productsFile)
+	if err := runReview(strings.NewReader(""), &out, now); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(*productsFile)
+	if !strings.Contains(out.String(), "No stale VA codes") || string(before) != string(after) {
+		t.Fatalf("second review changed something:\n%s", out.String())
+	}
+}
+
+func TestReviewStaleRequiresTerminal(t *testing.T) {
+	if os.Getenv("TRACKER_TEST_REVIEW_NO_TTY") == "1" {
+		*reviewStale = true
+		os.Args = []string{"tracker"}
+		main()
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestReviewStaleRequiresTerminal$")
+	cmd.Env = append(os.Environ(), "TRACKER_TEST_REVIEW_NO_TTY=1")
+	cmd.Stdin = strings.NewReader("r\n")
+	output, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(output), "needs an interactive terminal") {
+		t.Fatalf("expected terminal error, got err=%v output=%s", err, output)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"io/ioutil"
 	"log"
 	"os"
@@ -29,6 +30,10 @@ var (
 	showReport     = flag.Bool("report", false, "Print a text report of the inventory files (with -va=false and no -wake, makes no network requests)")
 	reportProduct  = flag.String("report-product", "", "Report only products whose name or ID contains this text (case-insensitive)")
 	reportListing  = flag.String("report-listing", "", "Report only this NC listing type, e.g. Allocation (excludes VA)")
+	vaStatusFile   = flag.String("va-status", "va-product-status.json", "Path to the VA stale-tracking status file (when each code was last in stock)")
+	staleDays      = flag.Int("stale-days", vaabc.DefaultStaleDays, "Suggest retiring VA codes with no stock at any store for this many days")
+	staleMinStores = flag.Int("stale-min-stores", vaabc.DefaultStaleMinStores, "Only pulls checking at least this many stores count as evidence a VA code is out of stock everywhere")
+	reviewStale    = flag.Bool("review-stale", false, "Interactively retire or keep VA codes that look stale, then exit (no network requests)")
 	fetch          = flag.Bool("fetch", true, "Request fresh inventory from VA ABC / wakeabc.com. -fetch=false makes no network requests, leaves the inventory files unchanged and summarizes them (add -report for details)")
 )
 
@@ -40,6 +45,22 @@ type inventoryOutput struct {
 
 func main() {
 	flag.Parse()
+
+	if *staleDays < 1 {
+		log.Fatalf("Invalid -stale-days %d: must be at least 1", *staleDays)
+	}
+	if *staleMinStores < 1 {
+		log.Fatalf("Invalid -stale-min-stores %d: must be at least 1", *staleMinStores)
+	}
+	if *reviewStale {
+		if !isTerminal(os.Stdin) {
+			log.Fatal("-review-stale needs an interactive terminal; it asks a question for each stale code")
+		}
+		if err := runReview(os.Stdin, os.Stdout, time.Now()); err != nil {
+			log.Fatalf("Stale review failed: %v", err)
+		}
+		return
+	}
 
 	if !*fetch {
 		fmt.Fprintln(os.Stderr, "Fetching disabled (-fetch=false): no network requests; inventory files are left unchanged.")
@@ -94,6 +115,11 @@ func main() {
 			items: vaInventory,
 		}); err != nil {
 			log.Fatalf("Failed to write VA inventory file: %v", err)
+		}
+
+		// The inventory is already saved, so a status problem only warns.
+		if err := updateStaleStatus(va.ProductCodes(), items, va.StoreCount(), time.Now()); err != nil {
+			fmt.Fprintf(os.Stderr, "WARNING: stale tracking not updated: %v\n", err)
 		}
 	}
 
@@ -324,4 +350,92 @@ func mergeInventory(existing, new []tracker.InventoryItem, refreshedProducts []s
 	merged = append(merged, new...)
 
 	return merged
+}
+
+// updateStaleStatus records a complete VA pull in the status file and
+// lists codes that now look stale. It never changes products.json.
+func updateStaleStatus(requested []string, items []tracker.InventoryItem, storesChecked int, now time.Time) error {
+	products, err := vaabc.LoadProducts(*productsFile)
+	if err != nil {
+		return err
+	}
+	status, err := vaabc.LoadStatus(*vaStatusFile)
+	if err != nil {
+		return err
+	}
+	if !status.Record(products, requested, items, storesChecked, *staleMinStores, now) {
+		fmt.Fprintf(os.Stderr, "Stale tracking: this pull checked %d stores (fewer than -stale-min-stores %d), so it only records stock it found; its zeros don't count toward retiring codes.\n",
+			storesChecked, *staleMinStores)
+	}
+	if err := vaabc.SaveStatus(*vaStatusFile, status); err != nil {
+		return err
+	}
+	cands := vaabc.StaleCandidates(products, status, *staleDays)
+	if len(cands) == 0 {
+		return nil
+	}
+	fmt.Fprintf(os.Stderr, "\n%d VA codes look retired (no stock in pulls of %d+ stores for %d+ days):\n", len(cands), *staleMinStores, *staleDays)
+	const shown = 10
+	for i, c := range cands {
+		if i == shown {
+			fmt.Fprintf(os.Stderr, "  ...and %d more\n", len(cands)-shown)
+			break
+		}
+		fmt.Fprintf(os.Stderr, "  %s  %-40s %s\n", c.Product.Code, c.Product.Name, c.Reason())
+	}
+	fmt.Fprintln(os.Stderr, "Run ./tracker -review-stale to retire or keep them.")
+	return nil
+}
+
+// runReview asks about each stale VA code and saves the decisions to
+// products.json, keeping the previous file as products.json.bak.
+func runReview(in io.Reader, out io.Writer, now time.Time) error {
+	original, err := os.ReadFile(*productsFile)
+	if err != nil {
+		return err
+	}
+	products, err := vaabc.ParseProducts(original)
+	if err != nil {
+		return fmt.Errorf("%s: %w", *productsFile, err)
+	}
+	status, err := vaabc.LoadStatus(*vaStatusFile)
+	if err != nil {
+		return err
+	}
+	if len(status.Codes) == 0 {
+		fmt.Fprintf(out, "No stale-tracking data yet (%s). Codes become reviewable after %d days of pulls checking %d+ stores.\n", *vaStatusFile, *staleDays, *staleMinStores)
+		return nil
+	}
+	cands := vaabc.StaleCandidates(products, status, *staleDays)
+	if len(cands) == 0 {
+		fmt.Fprintf(out, "No stale VA codes: none has gone %d+ days without stock in pulls of %d+ stores (or they are marked keep).\n", *staleDays, status.MinStores)
+		return nil
+	}
+	fmt.Fprintf(out, "%d VA codes have had no stock for %d+ days in pulls of %d+ stores (latest such pull checked %d stores).\n", len(cands), *staleDays, status.MinStores, status.WideStores)
+	fmt.Fprintln(out, "\"No stock\" only covers the stores in your store list; a bottle elsewhere would not be seen.")
+	fmt.Fprintln(out, "Retired codes stay in products.json but are no longer requested; set \"status\" back to \"\" to undo.")
+	updated, res, err := vaabc.Review(in, out, products, cands, now)
+	if err != nil {
+		return err
+	}
+	if !res.Changed() {
+		fmt.Fprintln(out, "\nNo changes made.")
+		return nil
+	}
+	backup := *productsFile + ".bak"
+	if err := os.WriteFile(backup, original, 0o644); err != nil {
+		return fmt.Errorf("writing backup %s: %w", backup, err)
+	}
+	if err := vaabc.SaveProducts(*productsFile, updated); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "\nRetired %d, kept %d, skipped %d. Saved %s (previous version in %s).\n",
+		res.Retired, res.Kept, res.Skipped, *productsFile, backup)
+	return nil
+}
+
+// isTerminal reports whether f is an interactive terminal.
+func isTerminal(f *os.File) bool {
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
