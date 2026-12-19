@@ -190,3 +190,27 @@ func TestMarkRareRejectsUnknownCodes(t *testing.T) {
 		t.Fatal("products.json changed after an error")
 	}
 }
+
+func TestRareNamesFlagNewProducts(t *testing.T) {
+	dir := setup(t, `[{"code":"018006","name":"Buffalo Trace Bourbon"}]`)
+	rules := filepath.Join(dir, "rare-names.txt")
+	os.WriteFile(rules, []byte("Stagg\n"), 0o644)
+	out, errOut, err := runIn(t, dir, q4, "-rare-names", rules)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	if !strings.Contains(out, "Added and flagged rare by name rules: 1") || !strings.Contains(out, "021538  Stagg Bourbon (750ml)") {
+		t.Fatalf("output:\n%s", out)
+	}
+	products, _ := abc.LoadProducts(filepath.Join(dir, "products.json"))
+	for _, p := range products {
+		if p.Rare != (p.Code == "021538") {
+			t.Errorf("%s rare=%v", p.Code, p.Rare)
+		}
+	}
+
+	os.WriteFile(rules, []byte("+\n"), 0o644)
+	if _, _, err := runIn(t, dir, q4, "-rare-names", rules); err == nil {
+		t.Fatal("bad rules file accepted")
+	}
+}

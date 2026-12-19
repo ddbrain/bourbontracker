@@ -1,0 +1,49 @@
+# Rare-name rules for va-products.
+#
+# When va-products adds a product from the price list, it flags it "rare"
+# if its name matches a rule here. This catches each year's new code for an
+# annual release. Existing entries keep their flag, so a bottle you unmark
+# (va-products -unmark-rare) stays unmarked.
+#
+# One rule per line. Matching ignores case, spaces and punctuation, so
+# "E H Taylor" also matches "E. H. Taylor" and "EH Taylor". Join terms with
+# "+" when all must appear in the name. "#" starts a comment.
+
+# Van Winkle (Pappy, Old Rip, Special Reserve, Rye)
+Van Winkle
+
+# Buffalo Trace Antique Collection and other Buffalo Trace allocations
+George T. Stagg
+Stagg
+William Larue Weller
+Thomas H. Handy
+Eagle Rare + 17 Year
+Eagle Rare + 25 Year
+Eagle Rare + 30 Year
+Double Eagle Very Rare
+Sazerac Rye 18
+E H Taylor
+Blanton
+Weller
+Elmer T Lee
+Rock Hill Farms
+O. F. C. Bourbon
+
+# Heaven Hill
+Old Fitzgerald + Bottled In Bond
+Parkers Heritage
+Elijah Craig 18
+Elijah Craig 21
+Elijah Craig 23
+Heaven Hill Heritage Collection
+
+# Annual and limited releases
+Four Roses + Limited Edition
+Old Forester Birthday
+Michters + Limited Release
+Michters Celebration
+Double Double Oaked
+King Of Kentucky
+Angels Envy + Cask Strength
+Garrison Brothers + Cowboy
+Garrison Brothers + Laguna Madre

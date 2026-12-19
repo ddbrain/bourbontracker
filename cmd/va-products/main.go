@@ -45,6 +45,7 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) error {
 	markRare := flags.String("mark-rare", "", "Comma-separated product codes to flag as rare (edits -products only; no price list needed)")
 	unmarkRare := flags.String("unmark-rare", "", "Comma-separated product codes to clear the rare flag from")
 	listRare := flags.Bool("list-rare", false, "List the products flagged as rare and exit")
+	rareNames := flags.String("rare-names", pricelist.DefaultRareNamesFile, "Name rules: newly added products whose names match are flagged rare (missing file = none)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -69,6 +70,9 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) error {
 	}
 	if len(opts.Categories) == 0 {
 		return errors.New("-categories is empty")
+	}
+	if opts.Rare, err = pricelist.LoadRareRules(*rareNames); err != nil {
+		return err
 	}
 
 	// Pick the price list.
@@ -218,6 +222,13 @@ func printChanges(w io.Writer, productsFile string, ch pricelist.Changes, verbos
 	section("Not in this price list (kept; the stale tracker flags them if they stay out of stock)", ch.NotListed)
 	section("Dropped from the price list since the last update (kept)", ch.Dropped)
 	section(`Retired but back in the price list (still retired; set "status" to "" to track again)`, ch.Returned)
+	if len(ch.NewRare) > 0 {
+		fmt.Fprintf(w, "  Added and flagged rare by name rules: %d\n", len(ch.NewRare))
+		list(len(ch.NewRare), func(i int) {
+			p := ch.NewRare[i]
+			fmt.Fprintf(w, "      %s  %s (%s)\n", p.Code, p.Name, p.Size)
+		})
+	}
 }
 
 // splitCodes parses a comma-separated list of product codes.
