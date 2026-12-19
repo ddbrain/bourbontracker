@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"io/ioutil"
 	"log"
 	"os"
@@ -30,6 +32,9 @@ var (
 	showReport     = flag.Bool("report", false, "Print a text report of the inventory files (with -va=false and no -wake, makes no network requests)")
 	reportProduct  = flag.String("report-product", "", "Report only products whose name or ID contains this text (case-insensitive)")
 	reportListing  = flag.String("report-listing", "", "Report only this NC listing type, e.g. Allocation (excludes VA)")
+	reportRare     = flag.Bool("report-rare", false, "Report only products marked \"rare\" in the VA products file")
+	reportCategory = flag.String("report-category", "", "Report only VA categories containing this text, e.g. scotch or american (case-insensitive)")
+	reportSize     = flag.String("report-size", "", "Report only this bottle size, e.g. 750ml or 1.75L")
 	vaStatusFile   = flag.String("va-status", "va-product-status.json", "Path to the VA stale-tracking status file (when each code was last in stock)")
 	staleDays      = flag.Int("stale-days", vaabc.DefaultStaleDays, "Suggest retiring VA codes with no stock at any store for this many days")
 	staleMinStores = flag.Int("stale-min-stores", vaabc.DefaultStaleMinStores, "Only pulls checking at least this many stores count as evidence a VA code is out of stock everywhere")
@@ -234,7 +239,32 @@ func showInventoryFiles(withReport bool) error {
 		fmt.Println("Add -report for a per-product table.")
 		return nil
 	}
-	return report.Write(os.Stdout, all, report.Options{Product: *reportProduct, Listing: *reportListing})
+	return report.Write(os.Stdout, all, report.Options{
+		Product:  *reportProduct,
+		Listing:  *reportListing,
+		Category: *reportCategory,
+		Size:     *reportSize,
+		RareOnly: *reportRare,
+		Catalog:  reportCatalog(),
+	})
+}
+
+// reportCatalog loads the VA products file so the report shows the current
+// rare flags, sizes and categories, even for inventory pulled before they
+// were set. Without a readable file, the details saved in each item are used.
+func reportCatalog() map[string]report.ProductInfo {
+	products, err := vaabc.LoadProducts(*productsFile)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(os.Stderr, "WARNING: %v; using the rare flags saved with the inventory\n", err)
+		}
+		return nil
+	}
+	catalog := make(map[string]report.ProductInfo, len(products))
+	for _, p := range products {
+		catalog[p.Code] = report.ProductInfo{Size: p.Size, Category: p.Category, Rare: p.Rare}
+	}
+	return catalog
 }
 
 func writeInventory(output inventoryOutput) error {

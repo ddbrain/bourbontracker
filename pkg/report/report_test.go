@@ -107,3 +107,74 @@ func TestNewest(t *testing.T) {
 		t.Fatal("Newest(nil) should be zero")
 	}
 }
+
+func sizedFixture() []tracker.InventoryItem {
+	return []tracker.InventoryItem{
+		{ProductName: "Blanton's Single Barrel Bourbon", ProductID: "016850", State: "VA", StoreID: "32", Quantity: 2, Size: "750ml", Category: "AMERICAN WHISKEY", Rare: true},
+		{ProductName: "Blanton's Single Barrel Bourbon", ProductID: "016845", State: "VA", StoreID: "32", Quantity: 4, Size: "375ml", Category: "AMERICAN WHISKEY"},
+		{ProductName: "Lagavulin 16 Year", ProductID: "012345", State: "VA", StoreID: "7", Quantity: 3, Size: "750ml", Category: "SCOTCH WHISKY"},
+		{ProductName: "Weller 12", ProductID: "wake-00026", State: "NC", StoreID: "Raleigh", ListingType: "Allocation", Quantity: 9},
+	}
+}
+
+func TestGroupsByNameAndSize(t *testing.T) {
+	out := render(t, sizedFixture(), Options{})
+	for _, want := range []string{
+		"[RARE] Blanton's Single Barrel Bourbon (750ml, AMERICAN WHISKEY): 2 bottles at 1 store",
+		"\nBlanton's Single Barrel Bourbon (375ml, AMERICAN WHISKEY): 4 bottles at 1 store",
+		"Lagavulin 16 Year (750ml, SCOTCH WHISKY)",
+		"\nWeller 12: 9 bottles",
+		"4 products (1 rare), 18 bottles",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestSizeNotRepeatedWhenInName(t *testing.T) {
+	items := []tracker.InventoryItem{{ProductName: "Blantons 375ml", ProductID: "016845", State: "VA", StoreID: "1", Quantity: 1, Size: "375ml"}}
+	if out := render(t, items, Options{}); !strings.Contains(out, "\nBlantons 375ml: 1 bottle") {
+		t.Fatalf("size repeated:\n%s", out)
+	}
+}
+
+func TestRareCategoryAndSizeFilters(t *testing.T) {
+	only := func(out string, names ...string) {
+		t.Helper()
+		got := 0
+		for _, line := range strings.Split(out, "\n") {
+			if strings.Contains(line, " bottle") && strings.Contains(line, " at ") {
+				got++
+			}
+		}
+		if got != len(names) {
+			t.Errorf("want %d products, got %d:\n%s", len(names), got, out)
+		}
+		for _, n := range names {
+			if !strings.Contains(out, n) {
+				t.Errorf("missing %q:\n%s", n, out)
+			}
+		}
+	}
+	only(render(t, sizedFixture(), Options{RareOnly: true}), "[RARE] Blanton's Single Barrel Bourbon (750ml")
+	only(render(t, sizedFixture(), Options{Category: "scotch"}), "Lagavulin")
+	only(render(t, sizedFixture(), Options{Size: "375 ML"}), "(375ml")
+	only(render(t, sizedFixture(), Options{Size: "0.75L"}), "(750ml, AMERICAN", "Lagavulin")
+	only(render(t, sizedFixture(), Options{Product: "blanton", Size: "750ml", Category: "american"}), "[RARE] Blanton's")
+	if out := render(t, sizedFixture(), Options{RareOnly: true, Category: "scotch"}); !strings.Contains(out, "No inventory matches") {
+		t.Errorf("expected no matches:\n%s", out)
+	}
+}
+
+func TestCatalogOverridesItemDetails(t *testing.T) {
+	catalog := map[string]ProductInfo{
+		"016850": {Size: "750ml", Category: "AMERICAN WHISKEY", Rare: false}, // unmarked since the pull
+		"012345": {Rare: true},                                               // marked since the pull
+		"00026":  {Rare: true},                                               // NC items never use the VA catalog
+	}
+	out := render(t, sizedFixture(), Options{RareOnly: true, Catalog: catalog})
+	if !strings.Contains(out, "[RARE] Lagavulin 16 Year (750ml, SCOTCH WHISKY)") || strings.Contains(out, "Blanton") || strings.Contains(out, "Weller") {
+		t.Fatalf("catalog not applied:\n%s", out)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ddbrain/bourbontracker/pkg/tracker"
+	"github.com/ddbrain/bourbontracker/pkg/va/pricelist"
 )
 
 // Options filters the items included in a report. Empty fields match all.
@@ -20,6 +21,24 @@ type Options struct {
 	// Listing matches a listing type exactly, ignoring case. Only NC items
 	// carry a listing type, so setting it excludes VA items.
 	Listing string
+	// Category matches a case-insensitive substring of the category, e.g.
+	// "scotch" or "american". Only VA items carry a category.
+	Category string
+	// Size matches a bottle size, e.g. "750ml" or "1.75L". Sizes are compared
+	// by volume when both parse, so "750 ML" matches "750ml".
+	Size string
+	// RareOnly keeps only products flagged rare in products.json.
+	RareOnly bool
+	// Catalog holds the current products.json details by product code. When
+	// an item's code is listed, its rare flag, size and category come from
+	// here, so edits to products.json show without a new pull.
+	Catalog map[string]ProductInfo
+}
+
+// ProductInfo is the products.json data the report uses.
+type ProductInfo struct {
+	Size, Category string
+	Rare           bool
 }
 
 type row struct {
@@ -28,20 +47,23 @@ type row struct {
 }
 
 type product struct {
-	name  string
-	total int
-	rows  []row
+	name, size, category string
+	rare                 bool
+	total                int
+	rows                 []row
 }
 
-// Write prints items grouped by product, the products with the most bottles
-// first. Text from the inventory files is sanitized again before printing,
+// Write prints items grouped by product name and bottle size (VA ABC uses
+// one name for every size), the products with the most bottles first. Text from the inventory files is sanitized again before printing,
 // because files written by older versions may hold unvalidated upstream data
 // and terminal control sequences must never reach the user's terminal.
 func Write(w io.Writer, items []tracker.InventoryItem, opts Options) error {
 	productFilter := strings.ToLower(strings.TrimSpace(opts.Product))
 	listingFilter := strings.TrimSpace(opts.Listing)
+	categoryFilter := strings.ToLower(strings.TrimSpace(opts.Category))
+	sizeFilter := strings.TrimSpace(opts.Size)
 
-	byName := make(map[string]*product)
+	byKey := make(map[string]*product)
 	for _, item := range items {
 		if item.Quantity <= 0 {
 			continue
@@ -63,12 +85,34 @@ func Write(w io.Writer, items []tracker.InventoryItem, opts Options) error {
 		if listingFilter != "" && !strings.EqualFold(listing, listingFilter) {
 			continue
 		}
-
-		p := byName[name]
-		if p == nil {
-			p = &product{name: name}
-			byName[name] = p
+		size, category, rare := clean(item.Size), clean(item.Category), item.Rare
+		if info, ok := opts.Catalog[item.ProductID]; ok && item.State == "VA" {
+			rare = info.Rare
+			if info.Size != "" {
+				size = clean(info.Size)
+			}
+			if info.Category != "" {
+				category = clean(info.Category)
+			}
 		}
+		if opts.RareOnly && !rare {
+			continue
+		}
+		if categoryFilter != "" && !strings.Contains(strings.ToLower(category), categoryFilter) {
+			continue
+		}
+		if sizeFilter != "" && !sameSize(size, sizeFilter) {
+			continue
+		}
+
+		key := name + "\x00" + size
+		p := byKey[key]
+		if p == nil {
+			p = &product{name: name, size: size, category: category}
+			byKey[key] = p
+		}
+		// One flagged code marks the group (a name and size can span codes).
+		p.rare = p.rare || rare
 		p.total += item.Quantity
 		p.rows = append(p.rows, row{
 			state:    orDash(clean(item.State)),
@@ -78,13 +122,13 @@ func Write(w io.Writer, items []tracker.InventoryItem, opts Options) error {
 		})
 	}
 
-	if len(byName) == 0 {
+	if len(byKey) == 0 {
 		_, err := fmt.Fprintln(w, "No inventory matches the report filters.")
 		return err
 	}
 
-	products := make([]*product, 0, len(byName))
-	for _, p := range byName {
+	products := make([]*product, 0, len(byKey))
+	for _, p := range byKey {
 		sort.Slice(p.rows, func(i, j int) bool {
 			a, b := p.rows[i], p.rows[j]
 			if a.quantity != b.quantity {
@@ -101,14 +145,20 @@ func Write(w io.Writer, items []tracker.InventoryItem, opts Options) error {
 		if products[i].total != products[j].total {
 			return products[i].total > products[j].total
 		}
-		return products[i].name < products[j].name
+		if products[i].name != products[j].name {
+			return products[i].name < products[j].name
+		}
+		return products[i].size < products[j].size
 	})
 
-	bottles, stores := 0, 0
+	bottles, stores, rare := 0, 0, 0
 	for _, p := range products {
 		bottles += p.total
 		stores += len(p.rows)
-		if _, err := fmt.Fprintf(w, "\n%s: %s at %s\n", p.name, plural(p.total, "bottle"), plural(len(p.rows), "store")); err != nil {
+		if p.rare {
+			rare++
+		}
+		if _, err := fmt.Fprintf(w, "\n%s: %s at %s\n", heading(p), plural(p.total, "bottle"), plural(len(p.rows), "store")); err != nil {
 			return err
 		}
 		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
@@ -120,9 +170,44 @@ func Write(w io.Writer, items []tracker.InventoryItem, opts Options) error {
 			return err
 		}
 	}
-	_, err := fmt.Fprintf(w, "\n%s, %s, %s in stock.\n",
-		plural(len(products), "product"), plural(bottles, "bottle"), plural(stores, "store listing"))
+	rareNote := ""
+	if rare > 0 && !opts.RareOnly {
+		rareNote = fmt.Sprintf(" (%d rare)", rare)
+	}
+	_, err := fmt.Fprintf(w, "\n%s%s, %s, %s in stock.\n",
+		plural(len(products), "product"), rareNote, plural(bottles, "bottle"), plural(stores, "store listing"))
 	return err
+}
+
+// heading is a product's title line: "[RARE] Name (750ml, AMERICAN WHISKEY)".
+func heading(p *product) string {
+	var details []string
+	// Older product names sometimes end in the size ("Blantons 375ml").
+	if p.size != "" && !strings.HasSuffix(strings.ToLower(p.name), strings.ToLower(p.size)) {
+		details = append(details, p.size)
+	}
+	if p.category != "" {
+		details = append(details, p.category)
+	}
+	h := p.name
+	if len(details) > 0 {
+		h += " (" + strings.Join(details, ", ") + ")"
+	}
+	if p.rare {
+		h = "[RARE] " + h
+	}
+	return h
+}
+
+// sameSize compares bottle sizes by volume, falling back to text.
+func sameSize(a, b string) bool {
+	x, errA := pricelist.ParseSize(a)
+	y, errB := pricelist.ParseSize(b)
+	if errA == nil && errB == nil {
+		return x == y
+	}
+	norm := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, " ", "")) }
+	return norm(a) == norm(b)
 }
 
 // Newest returns the most recent item timestamp, or the zero time if none.

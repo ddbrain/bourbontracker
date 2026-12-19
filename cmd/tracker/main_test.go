@@ -261,6 +261,8 @@ func TestReportOnlyCLIMakesNoNetworkRequests(t *testing.T) {
 		*enableVA, *enableWake, *showReport = false, false, true
 		*outputVAFile, *outputNCFile = filepath.Join(dir, "inventory-va.json"), filepath.Join(dir, "missing-nc.json")
 		*reportProduct = os.Getenv("TRACKER_TEST_REPORT_PRODUCT")
+		*reportRare = os.Getenv("TRACKER_TEST_REPORT_RARE") == "1"
+		*productsFile = filepath.Join(dir, "products.json")
 		http.DefaultTransport = stubTransport(func(r *http.Request) (*http.Response, error) {
 			fmt.Fprintf(os.Stderr, "UNEXPECTED REQUEST %s\n", r.URL)
 			os.Exit(3)
@@ -275,12 +277,15 @@ func TestReportOnlyCLIMakesNoNetworkRequests(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "inventory-va.json"), `[
 		{"bt.productName":"Blanton's Gold","bt.productId":"016850","bt.state":"VA","bt.storeId":"32","bt.quantity":4,"@timestamp":"2026-12-01T12:00:00Z"},
 		{"bt.productName":"Eagle Rare","bt.productId":"017766","bt.state":"VA","bt.storeId":"7","bt.quantity":1,"@timestamp":"2026-12-01T12:00:00Z"}]`)
-	for _, tc := range []struct{ filter, want, unwanted string }{
-		{"", "Blanton's Gold: 4 bottles at 1 store", "UNEXPECTED"},
-		{"eagle", "Eagle Rare: 1 bottle at 1 store", "Blanton"},
+	// Eagle Rare was marked rare after the pull: the report reads products.json.
+	writeFile(t, filepath.Join(dir, "products.json"), `[{"code":"016850","name":"Blanton's Gold"},{"code":"017766","name":"Eagle Rare","size":"750ml","rare":true}]`)
+	for _, tc := range []struct{ filter, rare, want, unwanted string }{
+		{"", "", "Blanton's Gold: 4 bottles at 1 store", "UNEXPECTED"},
+		{"eagle", "", "[RARE] Eagle Rare (750ml): 1 bottle at 1 store", "Blanton"},
+		{"", "1", "[RARE] Eagle Rare (750ml): 1 bottle at 1 store", "Blanton"},
 	} {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestReportOnlyCLIMakesNoNetworkRequests$")
-		cmd.Env = append(os.Environ(), "TRACKER_TEST_REPORT_DIR="+dir, "TRACKER_TEST_REPORT_PRODUCT="+tc.filter)
+		cmd.Env = append(os.Environ(), "TRACKER_TEST_REPORT_DIR="+dir, "TRACKER_TEST_REPORT_PRODUCT="+tc.filter, "TRACKER_TEST_REPORT_RARE="+tc.rare)
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("report failed: err=%v output=%s", err, output)
