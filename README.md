@@ -86,9 +86,22 @@ See Architecture section below for details.
 
 Inspired by https://github.com/misfitlabs/pappytracker
 
-# Convert Product List from a Python Dictionary to JSON
-```python3 dict2json.py |jq > products.json```
-Tested on python3.
+# VA Product List (`products.json`)
+An array of products. Only `code` (VA ABC's 6-digit product code) and `name` are required:
+```json
+[
+  {"code": "018006", "name": "Buffalo Trace Bourbon", "size": "750ml",
+   "category": "AMERICAN WHISKEY", "price": 28.99, "source": "price-list-2026-Q4"},
+  {"code": "020150", "name": "Pappy Van Winkle 15yr", "source": "manual", "keep": true},
+  {"code": "021540", "name": "Stagg Jr.", "status": "retired",
+   "retired_on": "2026-12-19", "retired_reason": "not in price list"}
+]
+```
+- `status: "retired"` keeps the entry for the record but stops requesting it.
+- `keep: true` marks a code you never want suggested for retirement (e.g. lottery bottles).
+- `size` and `category` are copied into inventory records as `bt.size` / `bt.category`.
+- The original format, an object of code to name (`{"018006": "Buffalo Trace"}`), still works.
+- Codes must be 6 digits and unique; unknown fields are rejected to catch typos.
 
 # Generate List of Stores
 ```go run generateStoreList.go```
