@@ -112,12 +112,15 @@ Tested on python3.
 # Print a text report after the run (no map needed)
 ./tracker -report
 
-# Report on existing inventory files only: no network requests
-./tracker -va=false -report
+# Turn fetching off: no network requests, files left unchanged.
+# Summarizes the existing files (and how old they are)...
+./tracker -fetch=false
+# ...or prints the full report from them
+./tracker -fetch=false -report
 
 # Filter the report by product name/ID, or by NC listing type
-./tracker -va=false -report -report-product blanton
-./tracker -va=false -report -report-listing Allocation
+./tracker -fetch=false -report -report-product blanton
+./tracker -fetch=false -report -report-listing Allocation
 
 # Custom product list (for VA ABC)
 ./tracker -products my-products.json
