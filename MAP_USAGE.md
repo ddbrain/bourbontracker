@@ -6,13 +6,13 @@ The tracker has been modified to output inventory data to a JSON file that can b
 
 ## Changes Made
 
-### 1. Modified tracker.go
+### 1. Tracker JSON output
 - Now collects all inventory data in memory during execution
-- Outputs to `inventory.json` file (formatted JSON array)
+- Outputs to `inventory-va.json` (and `inventory-nc.json` with `-wake`), formatted JSON arrays
 - Still only includes items with quantity > 0
 - Prints summary: "Found X items in stock across all stores"
 
-### 2. Created map.html
+### 2. Map page (`index.html` + `app.js`)
 - Standalone HTML file with embedded Google Maps visualization
 - Features:
   - Interactive map centered on Virginia
@@ -24,8 +24,6 @@ The tracker has been modified to output inventory data to a JSON file that can b
   - Groups multiple products at the same store location
   - Real-time filtering with "Select All" and "Clear Filter" buttons
 
-### 3. Updated Dockerfile
-- Now includes map.html in the container image
 
 ## How to Use
 
@@ -57,11 +55,11 @@ const GOOGLE_MAPS_API_KEY = 'YOUR_ACTUAL_API_KEY';
 
 **Local execution:**
 ```bash
-go build tracker.go
+go build -o tracker ./cmd/tracker
 ./tracker
 ```
 
-This will create `inventory.json` in the current directory.
+This will create `inventory-va.json` in the current directory (`inventory-nc.json` too with `-wake`).
 
 **Docker execution:**
 ```bash
@@ -91,17 +89,13 @@ python -m SimpleHTTPServer 8000
 npx http-server -p 8000
 ```
 
-Then open your browser to: **http://localhost:8000/map.html**
+Then open your browser to: **http://localhost:8000/**
 
-**Alternative - Direct File Access:**
-
-Some browsers allow opening local files if you disable security:
-- Chrome: `open -a "Google Chrome" --args --allow-file-access-from-files map.html`
-- Firefox: May work directly without flags
+Opening `index.html` directly as a file (`file://`) does not work: the browser blocks loading the inventory files. Don't work around it by launching the browser with security flags such as `--allow-file-access-from-files`; use the local server above.
 
 **For Web Hosting:**
-- Upload `map.html`, `config.js`, and `inventory.json` to the same directory on your web server
-- Access via your domain (e.g., https://yourdomain.com/map.html)
+- Upload `index.html`, `app.js`, `config.js`, the SVG logos and the inventory JSON files to the same directory on your web server
+- Access via your domain (e.g., https://yourdomain.com/)
 
 ## Automated Updates
 
@@ -119,7 +113,7 @@ Create a cron job to run the tracker periodically:
 If you want to keep using Kubernetes but serve the map differently:
 
 1. Mount a persistent volume to the pod
-2. Write `inventory.json` to the volume
+2. Write `inventory-va.json` / `inventory-nc.json` to the volume
 3. Serve the volume via a simple web server (nginx, caddy, etc.)
 
 Example nginx configuration:
@@ -144,7 +138,7 @@ data:
 > Not used by this fork, which runs locally only (Option 1). Kept for reference.
 
 1. Create a GitHub repository
-2. Push `map.html` and `inventory.json`
+2. Push `index.html`, `app.js` and the inventory JSON files
 3. Enable GitHub Pages in repository settings
 4. Set up GitHub Actions to run the tracker and commit updates
 
@@ -225,18 +219,18 @@ This way Filebeat can still collect logs while the map uses the JSON file.
 
 ### Map shows "Loading..." forever
 - Check browser console for errors
-- Verify `inventory.json` exists in same directory as `map.html`
+- Verify `inventory-va.json` exists in the same directory as `index.html`
 - Confirm JSON file is valid (not empty, proper format)
 
 ### Map shows "Failed to load inventory data"
-- **Most common cause**: Opening `map.html` directly as a file (file:// URL) instead of through a web server
-  - **Solution**: Start a local web server: `python3 -m http.server 8000` and access via http://localhost:8000/map.html
-- Ensure `inventory.json` is in the same directory as `map.html`
+- **Most common cause**: Opening `index.html` directly as a file (file:// URL) instead of through a web server
+  - **Solution**: Start a local web server: `python3 -m http.server 8000` and access via http://localhost:8000/
+- Ensure the inventory JSON files are in the same directory as `index.html`
 - Verify the tracker completed successfully
 - Check browser console for CORS or fetch errors
 
 ### No markers appear on map
-- Check if `inventory.json` has any items with quantity > 0
+- Check that `inventory-va.json` has items with quantity > 0 (`./tracker -fetch=false` summarizes it)
 - Look for JavaScript errors in browser console
 - Verify lat/lon coordinates are valid
 

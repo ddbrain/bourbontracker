@@ -118,7 +118,9 @@ Pulls never change `products.json`. To act on the list:
 For each code, choose **r**etire (kept in the file with the date and reason, never requested again), **k**eep (`"keep": true`, never suggested again, e.g. lottery bottles), **s**kip, or **q**uit. The previous file is saved as `products.json.bak`. To undo a retirement, set `"status"` back to `""`.
 
 # Generate List of Stores
-```go run generateStoreList.go```
+```bash
+go run ./cmd/generate-store-list   # probes VA ABC store numbers 0-499 (~500 requests); overwrites ./stores
+```
 
 # Run the Tracker
 
