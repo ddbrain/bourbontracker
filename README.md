@@ -133,7 +133,9 @@ go run ./cmd/va-products -unmark-rare 018006
 go run ./cmd/va-products -list-rare
 ./tracker -fetch=false -report -report-rare
 ```
-Codes must already be in `products.json`; nothing is written if any code is unknown. The report reads `products.json`, so a flag shows without a new pull. Rare bottles are often out of stock for months; mark them `"keep": true` too if you don't want the stale tracker to suggest retiring them.
+Codes must already be in `products.json`; nothing is written if any code is unknown.
+
+When `va-products` adds new codes from a price list, it flags those whose names match a rule in [`rare-names.txt`](rare-names.txt) (e.g. `Van Winkle`, `Four Roses + Limited Edition`), so next year's release is caught automatically. Matching ignores case, spaces and punctuation. Existing entries keep their flag, so a bottle you unmark stays unmarked. Use `-rare-names` for a different file. The report reads `products.json`, so a flag shows without a new pull. Rare bottles are often out of stock for months; mark them `"keep": true` too if you don't want the stale tracker to suggest retiring them.
 
 ## Stale codes
 The VA ABC API answers every code it is asked about, even made-up ones, with a quantity (0 when it has none), so it can't tell you a code is retired. Instead, after every complete VA pull the tracker records in `va-product-status.json` when each code was last in stock at **any** store:
