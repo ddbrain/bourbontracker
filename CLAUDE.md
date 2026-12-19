@@ -131,6 +131,7 @@ pkg/
 
 2. **VA ABC Tracker** (`pkg/va/abc/tracker.go`):
    - Uses numeric product codes (e.g., `018006` for Buffalo Trace) from `products.json`, loaded and validated by `pkg/va/abc/products.go` (array of `Product`, or the legacy code-to-name object); `status: "retired"` codes are never requested
+   - Stale tracking (`pkg/va/abc/stale.go`): the API echoes unknown codes with quantity 0, so it can't detect retired codes. After each complete pull `va-product-status.json` records last-in-stock per code (any store counts); `-review-stale` (TTY only, no network) lets the user retire or keep candidates. Pulls must never edit `products.json` or prompt.
    - Queries API: `https://www.abc.virginia.gov/webapi/inventory/mystore`
    - Product codes sent in sorted batches of up to 200 per request (`-va-batch-size`); a store counts only when all its batches succeed
    - At least 500ms between request starts (`-va-delay`, `tracker.Pacer`), exponential backoff on errors
