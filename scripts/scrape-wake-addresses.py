@@ -3,9 +3,37 @@
 Scrape all unique store addresses from Wake County ABC website
 """
 import json
-import urllib.request
+import urllib.error
 import urllib.parse
+import urllib.request
 from html.parser import HTMLParser
+
+
+# Responses come from third-party sites: bound time, size, and redirects.
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+TIMEOUT_SECONDS = 30
+
+
+class _SameHostHTTPSRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow redirects only to https URLs on the original host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        if new.scheme != "https" or new.hostname != old.hostname:
+            raise urllib.error.HTTPError(newurl, code, f"refusing redirect to {new.scheme}://{new.hostname}", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_SameHostHTTPSRedirect)
+
+
+def fetch(req):
+    """Open req and return its body, failing on oversized responses."""
+    with _opener.open(req, timeout=TIMEOUT_SECONDS) as response:
+        body = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(body) > MAX_RESPONSE_BYTES:
+        raise ValueError(f"response exceeds {MAX_RESPONSE_BYTES} bytes")
+    return body
 
 class AddressParser(HTMLParser):
     def __init__(self):
@@ -45,11 +73,10 @@ def fetch_addresses(product_name):
     }
 
     req = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(req) as response:
-        html = response.read().decode()
-        parser = AddressParser()
-        parser.feed(html)
-        return parser.addresses
+    html = fetch(req).decode()
+    parser = AddressParser()
+    parser.feed(html)
+    return parser.addresses
 
 def main():
     # Search multiple products to get all store addresses

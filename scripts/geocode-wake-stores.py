@@ -5,8 +5,36 @@ Geocode Wake County ABC store addresses using Nominatim
 import json
 import time
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
+
+
+# Responses come from third-party sites: bound time, size, and redirects.
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+TIMEOUT_SECONDS = 30
+
+
+class _SameHostHTTPSRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow redirects only to https URLs on the original host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        if new.scheme != "https" or new.hostname != old.hostname:
+            raise urllib.error.HTTPError(newurl, code, f"refusing redirect to {new.scheme}://{new.hostname}", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_SameHostHTTPSRedirect)
+
+
+def fetch(req):
+    """Open req and return its body, failing on oversized responses."""
+    with _opener.open(req, timeout=TIMEOUT_SECONDS) as response:
+        body = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(body) > MAX_RESPONSE_BYTES:
+        raise ValueError(f"response exceeds {MAX_RESPONSE_BYTES} bytes")
+    return body
 
 def geocode_address(address):
     """Geocode an address using Nominatim API"""
@@ -24,14 +52,13 @@ def geocode_address(address):
 
     try:
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req) as response:
-            data = json.loads(response.read().decode())
-            if data:
-                return {
-                    'lat': float(data[0]['lat']),
-                    'lon': float(data[0]['lon']),
-                    'display_name': data[0]['display_name']
-                }
+        data = json.loads(fetch(req).decode())
+        if data:
+            return {
+                'lat': float(data[0]['lat']),
+                'lon': float(data[0]['lon']),
+                'display_name': data[0]['display_name']
+            }
     except Exception as e:
         print(f"  ⚠️  Error geocoding {address}: {e}", file=sys.stderr)
 
