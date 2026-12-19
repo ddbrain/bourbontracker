@@ -32,8 +32,11 @@ type CodeStatus struct {
 
 // StatusFile is va-product-status.json.
 type StatusFile struct {
-	Updated string                `json:"updated"`
-	Codes   map[string]CodeStatus `json:"codes"`
+	Updated string `json:"updated"`
+	// StoresChecked is how many stores the last pull checked. "No stock
+	// anywhere" only covers the stores in the store list.
+	StoresChecked int                   `json:"stores_checked"`
+	Codes         map[string]CodeStatus `json:"codes"`
 }
 
 // LoadStatus reads a status file. A missing file is an empty status.
@@ -90,9 +93,10 @@ func SaveStatus(path string, s *StatusFile) error {
 	return os.Rename(tmp, path)
 }
 
-// Record updates the status after a complete pull of the requested codes.
-// Codes no longer in products are dropped from the file.
-func (s *StatusFile) Record(products []Product, requested []string, items []tracker.InventoryItem, now time.Time) {
+// Record updates the status after a complete pull of the requested codes
+// across storesChecked stores. A code counts as in stock if any store had
+// a quantity above zero. Codes no longer in products are dropped.
+func (s *StatusFile) Record(products []Product, requested []string, items []tracker.InventoryItem, storesChecked int, now time.Time) {
 	today := now.Format(dateLayout)
 	stores := map[string]map[string]bool{}
 	for _, it := range items {
@@ -125,21 +129,27 @@ func (s *StatusFile) Record(products []Product, requested []string, items []trac
 		}
 	}
 	s.Updated = today
+	s.StoresChecked = storesChecked
 }
 
 // Candidate is an active product suggested for retirement.
 type Candidate struct {
 	Product     Product
 	Status      CodeStatus
-	DaysNoStock int // days since last in stock, or since first checked if never
+	DaysNoStock   int // days since last in stock, or since first checked if never
+	StoresChecked int // stores checked by the latest pull
 }
 
 // Reason describes why the product is a candidate.
 func (c Candidate) Reason() string {
-	if c.Status.LastInStock == "" {
-		return fmt.Sprintf("never in stock at any store in %d days of tracking", c.DaysNoStock)
+	where := "any store"
+	if c.StoresChecked > 0 {
+		where = fmt.Sprintf("any of the %d stores checked", c.StoresChecked)
 	}
-	return fmt.Sprintf("no stock at any store for %d days (last in stock %s)", c.DaysNoStock, c.Status.LastInStock)
+	if c.Status.LastInStock == "" {
+		return fmt.Sprintf("never in stock at %s in %d days of tracking", where, c.DaysNoStock)
+	}
+	return fmt.Sprintf("no stock at %s for %d days (last in stock %s)", where, c.DaysNoStock, c.Status.LastInStock)
 }
 
 // StaleCandidates returns active, non-kept products with no stock anywhere
@@ -165,7 +175,7 @@ func StaleCandidates(products []Product, s *StatusFile, now time.Time, staleDays
 			continue
 		}
 		if days := int(today.Sub(t).Hours() / 24); days >= staleDays {
-			out = append(out, Candidate{Product: p, Status: st, DaysNoStock: days})
+			out = append(out, Candidate{Product: p, Status: st, DaysNoStock: days, StoresChecked: s.StoresChecked})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {

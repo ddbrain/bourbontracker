@@ -2,6 +2,7 @@ package abc
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,8 +36,11 @@ func TestRecordTracksLastInStock(t *testing.T) {
 		{ProductID: "018006", StoreID: "32", Quantity: 3},
 		{ProductID: "018006", StoreID: "101", Quantity: 1},
 		{ProductID: "021540", StoreID: "32", Quantity: 0},
-	}, day("2026-11-01"))
-	s.Record(staleFixture(), codes, nil, day("2026-12-19"))
+	}, 380, day("2026-11-01"))
+	s.Record(staleFixture(), codes, nil, 20, day("2026-12-19"))
+	if s.StoresChecked != 20 {
+		t.Fatalf("StoresChecked = %d, want 20", s.StoresChecked)
+	}
 
 	bt, stagg := s.Codes["018006"], s.Codes["021540"]
 	if bt.FirstChecked != "2026-11-01" || bt.LastChecked != "2026-12-19" || bt.LastInStock != "2026-11-01" || bt.StoresLast != 0 {
@@ -60,11 +64,12 @@ func TestStaleCandidates(t *testing.T) {
 		"020150": {FirstChecked: "2026-01-01", LastChecked: "2026-12-19"},                            // keep
 		"000612": {FirstChecked: "2026-01-01", LastChecked: "2026-06-01"},                            // retired
 	}}
+	s.StoresChecked = 20
 	got := StaleCandidates(staleFixture(), s, day("2026-12-19"), 30)
 	if len(got) != 2 || got[0].Product.Code != "021540" || got[0].DaysNoStock != 79 || got[1].Product.Code != "018006" || got[1].DaysNoStock != 48 {
 		t.Fatalf("candidates: %+v", got)
 	}
-	if !strings.Contains(got[0].Reason(), "never in stock") || !strings.Contains(got[1].Reason(), "last in stock 2026-11-01") {
+	if !strings.Contains(got[0].Reason(), "never in stock at any of the 20 stores checked") || !strings.Contains(got[1].Reason(), "last in stock 2026-11-01") {
 		t.Fatalf("reasons: %q / %q", got[0].Reason(), got[1].Reason())
 	}
 	if got := StaleCandidates(staleFixture(), s, day("2026-12-19"), 60); len(got) != 1 {
@@ -86,7 +91,7 @@ func TestStatusFileRoundTripAndValidation(t *testing.T) {
 		t.Fatalf("missing file: %v %+v", err, s)
 	}
 	s := &StatusFile{Codes: map[string]CodeStatus{}}
-	s.Record(staleFixture(), []string{"018006"}, nil, day("2026-12-19"))
+	s.Record(staleFixture(), []string{"018006"}, nil, 1, day("2026-12-19"))
 	if err := SaveStatus(path, s); err != nil {
 		t.Fatal(err)
 	}
@@ -145,5 +150,25 @@ func TestReviewQuitAndEndOfInput(t *testing.T) {
 		if err != nil || res.Retired != wantRetired || got[0].Retired() {
 			t.Fatalf("input %q: res=%+v err=%v", input, res, err)
 		}
+	}
+}
+
+func TestOneStoreWithStockKeepsACodeFresh(t *testing.T) {
+	s := &StatusFile{Codes: map[string]CodeStatus{"021540": {FirstChecked: "2026-01-01", LastChecked: "2026-11-30"}}}
+	items := []tracker.InventoryItem{{ProductID: "021540", StoreID: "377", Quantity: 1}}
+	for i := 0; i < 379; i++ {
+		items = append(items, tracker.InventoryItem{ProductID: "021540", StoreID: fmt.Sprint(i), Quantity: 0})
+	}
+	s.Record(staleFixture(), []string{"021540"}, items, 380, day("2026-12-19"))
+	if st := s.Codes["021540"]; st.LastInStock != "2026-12-19" || st.StoresLast != 1 {
+		t.Fatalf("one bottle at one store not counted: %+v", st)
+	}
+	if got := StaleCandidates(staleFixture(), s, day("2026-12-19"), 30); len(got) != 0 {
+		t.Fatalf("code in stock at one store was suggested: %+v", got)
+	}
+	// 31 days of all-zero pulls later it becomes a candidate.
+	s.Record(staleFixture(), []string{"021540"}, nil, 380, day("2027-01-19"))
+	if got := StaleCandidates(staleFixture(), s, day("2027-01-19"), 30); len(got) != 1 || got[0].DaysNoStock != 31 {
+		t.Fatalf("expected one candidate after 31 days: %+v", got)
 	}
 }

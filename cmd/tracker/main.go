@@ -114,7 +114,7 @@ func main() {
 		}
 
 		// The inventory is already saved, so a status problem only warns.
-		if err := updateStaleStatus(va.ProductCodes(), items, time.Now()); err != nil {
+		if err := updateStaleStatus(va.ProductCodes(), items, va.StoreCount(), time.Now()); err != nil {
 			fmt.Fprintf(os.Stderr, "WARNING: stale tracking not updated: %v\n", err)
 		}
 	}
@@ -350,7 +350,7 @@ func mergeInventory(existing, new []tracker.InventoryItem, refreshedProducts []s
 
 // updateStaleStatus records a complete VA pull in the status file and
 // lists codes that now look stale. It never changes products.json.
-func updateStaleStatus(requested []string, items []tracker.InventoryItem, now time.Time) error {
+func updateStaleStatus(requested []string, items []tracker.InventoryItem, storesChecked int, now time.Time) error {
 	products, err := vaabc.LoadProducts(*productsFile)
 	if err != nil {
 		return err
@@ -359,7 +359,7 @@ func updateStaleStatus(requested []string, items []tracker.InventoryItem, now ti
 	if err != nil {
 		return err
 	}
-	status.Record(products, requested, items, now)
+	status.Record(products, requested, items, storesChecked, now)
 	if err := vaabc.SaveStatus(*vaStatusFile, status); err != nil {
 		return err
 	}
@@ -367,7 +367,7 @@ func updateStaleStatus(requested []string, items []tracker.InventoryItem, now ti
 	if len(cands) == 0 {
 		return nil
 	}
-	fmt.Fprintf(os.Stderr, "\n%d VA codes look retired (no stock at any store for %d+ days):\n", len(cands), *staleDays)
+	fmt.Fprintf(os.Stderr, "\n%d VA codes look retired (no stock at any of the %d stores checked for %d+ days):\n", len(cands), storesChecked, *staleDays)
 	const shown = 10
 	for i, c := range cands {
 		if i == shown {
@@ -404,7 +404,8 @@ func runReview(in io.Reader, out io.Writer, now time.Time) error {
 		fmt.Fprintf(out, "No stale VA codes: every active code was in stock somewhere within %d days, or is marked keep.\n", *staleDays)
 		return nil
 	}
-	fmt.Fprintf(out, "%d VA codes have had no stock at any store for %d+ days (pulls last recorded %s).\n", len(cands), *staleDays, status.Updated)
+	fmt.Fprintf(out, "%d VA codes have had no stock at any of the %d stores checked for %d+ days (last pull %s).\n", len(cands), status.StoresChecked, *staleDays, status.Updated)
+	fmt.Fprintln(out, "\"No stock\" only covers the stores in your store list; a bottle elsewhere would not be seen.")
 	fmt.Fprintln(out, "Retired codes stay in products.json but are no longer requested; set \"status\" back to \"\" to undo.")
 	updated, res, err := vaabc.Review(in, out, products, cands, now)
 	if err != nil {

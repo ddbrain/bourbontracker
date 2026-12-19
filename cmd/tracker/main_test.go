@@ -376,7 +376,7 @@ func TestPullRecordsStaleStatusAndListsCandidates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pull failed: %v\n%s", err, output)
 	}
-	if !strings.Contains(string(output), "1 VA codes look retired") || !strings.Contains(string(output), "021540") || !strings.Contains(string(output), "-review-stale") {
+	if !strings.Contains(string(output), "1 VA codes look retired (no stock at any of the 1 stores checked") || !strings.Contains(string(output), "021540") || !strings.Contains(string(output), "-review-stale") {
 		t.Fatalf("candidate summary missing:\n%s", output)
 	}
 	data, _ := os.ReadFile(filepath.Join(dir, "status.json"))
@@ -403,7 +403,7 @@ func TestRunReviewSavesDecisionsWithBackup(t *testing.T) {
 	*productsFile, *vaStatusFile = filepath.Join(dir, "products.json"), filepath.Join(dir, "status.json")
 	legacy := `{"018006":"Buffalo Trace","021540":"Stagg Jr."}`
 	writeFile(t, *productsFile, legacy)
-	writeFile(t, *vaStatusFile, `{"updated":"2026-12-19","codes":{`+
+	writeFile(t, *vaStatusFile, `{"updated":"2026-12-19","stores_checked":20,"codes":{`+
 		`"018006":{"first_checked":"2026-10-01","last_checked":"2026-12-19","last_in_stock":"2026-12-19","stores_in_stock_last":3},`+
 		`"021540":{"first_checked":"2026-10-01","last_checked":"2026-12-19"}}}`)
 
@@ -422,7 +422,7 @@ func TestRunReviewSavesDecisionsWithBackup(t *testing.T) {
 	if len(products) != 2 || products[0].Retired() || !products[1].Retired() || products[1].RetiredOn != "2026-12-19" {
 		t.Fatalf("decisions not saved: %+v", products)
 	}
-	if !strings.Contains(out.String(), "Retired 1, kept 0, skipped 0") {
+	if !strings.Contains(out.String(), "Retired 1, kept 0, skipped 0") || !strings.Contains(out.String(), "any of the 20 stores checked") {
 		t.Fatalf("summary missing:\n%s", out.String())
 	}
 
