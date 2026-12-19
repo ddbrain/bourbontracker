@@ -67,7 +67,11 @@ func main() {
 
 		fmt.Fprintf(os.Stderr, "Running %s tracker...\n", va.Name())
 		fmt.Fprintf(os.Stderr, "  Stores: %d\n", va.StoreCount())
-		fmt.Fprintf(os.Stderr, "  Products: %d\n", len(va.ProductCodes()))
+		fmt.Fprintf(os.Stderr, "  Products: %d", len(va.ProductCodes()))
+		if n := va.RetiredCount(); n > 0 {
+			fmt.Fprintf(os.Stderr, " (%d retired, skipped)", n)
+		}
+		fmt.Fprintln(os.Stderr)
 		fmt.Fprintf(os.Stderr, "  Request delay: %v\n", va.RequestDelay())
 		fmt.Fprintf(os.Stderr, "  Requests: %d (%d per store)\n", va.StoreCount()*va.RequestsPerStore(), va.RequestsPerStore())
 
