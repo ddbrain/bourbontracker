@@ -49,6 +49,10 @@ go build -o tracker ./cmd/tracker
 ./tracker -fetch=false -report -report-product blanton
 ./tracker -fetch=false -report -report-listing Allocation
 
+# Rare bottles only, by category, or by bottle size (VA)
+./tracker -fetch=false -report -report-rare
+./tracker -fetch=false -report -report-category scotch -report-size 750ml
+
 # Override request delays (minimum time between request starts)
 ./tracker -va-delay 1s -wake -wake-delay 750ms
 
@@ -116,7 +120,7 @@ type Tracker interface {
 ```
 pkg/
 ├── tracker/tracker.go          # Common interface + InventoryItem struct
-├── report/report.go            # Text report for -report (grouped by product)
+├── report/report.go            # Text report for -report (grouped by product name + size)
 ├── va/abc/tracker.go           # VA ABC REST API implementation
 └── nc/wake/tracker.go          # Wake County HTML scraping implementation
 ```
@@ -130,7 +134,7 @@ pkg/
    - Essential for consistent filtering in the UI
 
 2. **VA ABC Tracker** (`pkg/va/abc/tracker.go`):
-   - Uses numeric product codes (e.g., `018006` for Buffalo Trace) from `products.json`, loaded and validated by `pkg/va/abc/products.go` (array of `Product`, or the legacy code-to-name object); `status: "retired"` codes are never requested
+   - Uses numeric product codes (e.g., `018006` for Buffalo Trace) from `products.json`, loaded and validated by `pkg/va/abc/products.go` (array of `Product`, or the legacy code-to-name object); `status: "retired"` codes are never requested; `rare: true` flags hard-to-find bottles (set by hand or `go run ./cmd/va-products -mark-rare`, never by the price-list merge) and is copied into items as `bt.rare`; the report reads the current products.json for rare/size/category
    - `products.json` is generated each quarter by `go run ./cmd/va-products` from VA ABC's downloaded price list in `price-lists/` (gitignored). `pkg/va/pricelist` is a stdlib-only, size-capped `.xlsx` reader (treat the file as untrusted) plus merge rules: never delete or change status, keep `source: manual` values
    - Stale tracking (`pkg/va/abc/stale.go`): the API echoes unknown codes with quantity 0, so it can't detect retired codes. After each complete pull `va-product-status.json` records last-in-stock per code (any store, any pull size counts); only pulls of >= `-stale-min-stores` (default 50) stores count as evidence of absence, and the stale span is measured between those wide pulls; `-review-stale` (TTY only, no network) lets the user retire or keep candidates. Pulls must never edit `products.json` or prompt.
    - Queries API: `https://www.abc.virginia.gov/webapi/inventory/mystore`
