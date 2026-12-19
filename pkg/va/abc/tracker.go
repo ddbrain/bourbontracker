@@ -291,6 +291,7 @@ func (t *Tracker) convert(h int, pIn payloadIn) []tracker.InventoryItem {
 			County:   "",
 			Size:     product.Size,
 			Category: product.Category,
+			Rare:     product.Rare,
 		})
 	}
 	return items

@@ -1,50 +1,565 @@
-{
-  "016834": "Blade and Bow 22 Year",
-  "016850": "Blantons",
-  "016845": "Blantons 375ml",
-  "016841": "Blantons Gold Label",
-  "016906": "Booker's",
-  "018006": "Buffalo Trace",
-  "017756": "Eagle Rare 17yr",
-  "021600": "EH Taylor Barrel Proof",
-  "021605": "EH Taylor Four Grain",
-  "021589": "EH Taylor Single Barrel",
-  "021602": "EH Taylor Small Batch",
-  "017900": "EH Taylor 18y Marriage",
-  "017920": "Elijah Craig 18y",
-  "017923": "Elijah Craig 21y",
-  "017925": "Elijah Craig 23y",
-  "017913": "Elijah Craig Toasted Barrel",
-  "017946": "Elmer T. Lee",
-  "018374": "Four Roses LE Small Batch",
-  "018365": "Four Roses LE Small Batch Barrel",
-  "018378": "Four Roses LE Small Batch Bourbon",
-  "018416": "George T. Stagg",
-  "026772": "Kentucky Owl Straight Rye Whiskey",
-  "019876": "Michter's Single Barrel 10 Yr Bourbon",
-  "027062": "Michter's Limited Release Single Barrel 10 Yr Rye",
-  "019872": "Michter's Toasted Barrel Finish",
-  "016372": "Old Fitzgerald 9 Year Bottled In Bond",
-  "016375": "Old Fitzgerald 14 Year Bottles In Bond",
-  "101052": "Old Forester 150 Anniversary",
-  "000612": "Old Forester Birthday",
-  "020140": "Old Rip Van Winkle 10yr",
-  "021030": "Pappy Van Winkle Family Reserve 23yr",
-  "021016": "Pappy Van Winkle Family Reserve 20yr",
-  "020150": "Pappy Van Winkle Family Reserve 15yr",
-  "026617": "Parkers Heritage #13 Heavy Char Rye",
-  "026412": "Parkers Heritage #43 Heavy Char Bourbon",
-  "021279": "Rock Hill Farms",
-  "027100": "Sazerac Rye 6yr",
-  "027096": "Sazerac Rye 18yr",
-  "021540": "Stagg Jr.",
-  "027036": "Thomas H. Handy",
-  "021906": "Van Winkle Special Reserve 12yr",
-  "022036": "Weller Antique",
-  "022027": "Weller 12 Year",
-  "022044": "Weller Full Proof",
-  "021986": "Weller Special Reserve",
-  "022042": "Weller C.Y.P.B",
-  "022046": "Weller Single Barrel",
-  "022086": "William Larue Weller"
-}
+[
+  {
+    "code": "000606",
+    "name": "Old Forester Birthday Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 199.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "000612",
+    "name": "Old Forester Birthday",
+    "rare": true
+  },
+  {
+    "code": "016372",
+    "name": "Old Fitzgerald 9 Year Bottled In Bond",
+    "rare": true
+  },
+  {
+    "code": "016375",
+    "name": "Old Fitzgerald 14 Year Bottles In Bond",
+    "rare": true
+  },
+  {
+    "code": "016384",
+    "name": "Old Fitzgerald Bottled In Bond Decanter",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 154.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "016567",
+    "name": "Angel's Envy Cask Strength Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 249.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "016809",
+    "name": "Blantons Straight From The Barrel Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 179.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "016834",
+    "name": "Blade And Bow 22 Year Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 599.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "016841",
+    "name": "Blantons Gold Edition Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 149.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "016845",
+    "name": "Blanton's Single Barrel Bourbon",
+    "size": "375ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 45.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "016850",
+    "name": "Blanton's Single Barrel Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 82.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "016906",
+    "name": "Booker's Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 89.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "017673",
+    "name": "Double Eagle Very Rare",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 2999.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "017684",
+    "name": "Eagle Rare 30 Year Kentucky Straight Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 12499.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "017756",
+    "name": "Eagle Rare 17 Year Kentucky Straight Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 154.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "017900",
+    "name": "E H Taylor 18yr Marriage",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 69.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "017913",
+    "name": "Elijah Craig Toasted Barrel",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 49.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "017920",
+    "name": "Elijah Craig 18 Year Single Barrel Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 177.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "017923",
+    "name": "Elijah Craig 21 Year Single Barrel Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 158.29,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "017925",
+    "name": "Elijah Craig 23 Year Single Barrel Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 199.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "017946",
+    "name": "Elmer T Lee Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 89.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "018006",
+    "name": "Buffalo Trace Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 28.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "018337",
+    "name": "Four Roses 2026 Limited Edition Small Batch",
+    "size": "750ml",
+    "category": "BLENDED WHISKEY",
+    "price": 249.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "018365",
+    "name": "Four Roses LE Small Batch Barrel",
+    "rare": true
+  },
+  {
+    "code": "018374",
+    "name": "Four Roses LE Small Batch",
+    "rare": true
+  },
+  {
+    "code": "018378",
+    "name": "Four Roses LE Small Batch Bourbon",
+    "rare": true
+  },
+  {
+    "code": "018394",
+    "name": "Garrison Brothers Cowboy Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 289.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "018396",
+    "name": "Garrison Brothers Laguna Madre Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 369.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "018416",
+    "name": "George T. Stagg Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 154.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "019872",
+    "name": "Michter's Toasted Barrel Finish Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 119.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "019876",
+    "name": "Michters 10 Yr Old Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 194.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "019878",
+    "name": "Michters Limited Release 20 Year Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 1199.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "019879",
+    "name": "Michters Limited Release 25 Year Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 1499.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "019981",
+    "name": "O. F. C. Bourbon 2004",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 2499.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "020140",
+    "name": "Old Rip Van Winkle Bourbon 10 Year",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 169.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "020150",
+    "name": "Pappy Van Winkle Family Reserve Bourbon 15 Year",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 299.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "020379",
+    "name": "Old Forester Birthday Bourbon 2025",
+    "size": "700ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 199.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "021016",
+    "name": "Pappy Van Winkle Family Reserve Bourbon 20 Year",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 399.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "021030",
+    "name": "Pappy Van Winkle Family Reserve Bourbon 23 Year",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 499.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "021279",
+    "name": "Rock Hill Farms Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 89.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "021538",
+    "name": "Stagg Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 64.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "021540",
+    "name": "Stagg Jr.",
+    "rare": true
+  },
+  {
+    "code": "021589",
+    "name": "E H Taylor Jr Single Barrel Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 68.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "021600",
+    "name": "E H Taylor Jr Barrel Proof Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 84.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "021602",
+    "name": "E H Taylor Jr. Small Batch Whiskey",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 54.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "021605",
+    "name": "E H Taylor Jr. Four Grain Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 79.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "021906",
+    "name": "Van Winkle Special Reserve Bourbon 12 Yr",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 199.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "021986",
+    "name": "W L Weller Special Reserve Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 28.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "022026",
+    "name": "Weller 12 Year Wheated Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 49.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "022027",
+    "name": "Weller 12 Year Wheated Bourbon",
+    "size": "1L",
+    "category": "AMERICAN WHISKEY",
+    "price": 59.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "022036",
+    "name": "Old Weller Antique 107 Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 59.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "022042",
+    "name": "Weller C.y.p.b. Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 64.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "022044",
+    "name": "Weller Full Proof",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 64.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "022046",
+    "name": "Weller Single Barrel",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 59.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "022086",
+    "name": "William Larue Weller Bourbon",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 154.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "022316",
+    "name": "Woodford Reserve Double Double Oaked Bourbon",
+    "size": "700ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 199.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "024502",
+    "name": "Weller Millennium",
+    "size": "750ml",
+    "category": "BLENDED WHISKEY",
+    "price": 4999.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "026412",
+    "name": "Parker's Heritage Collection 14th Ed Heavy Char",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 119.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "026617",
+    "name": "Parkers Heritage #13 Heavy Char Rye",
+    "rare": true
+  },
+  {
+    "code": "026772",
+    "name": "Kentucky Owl Straight Rye Whiskey",
+    "rare": true
+  },
+  {
+    "code": "027036",
+    "name": "Thomas H. Handy Sazerac Rye",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 154.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "027062",
+    "name": "Michter's Limited Release Single Barrel 10 Yr Rye",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 209.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "027096",
+    "name": "Sazerac Rye 18 Year - Old",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 154.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "027100",
+    "name": "Sazerac Rye 6 Year",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 30.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "027106",
+    "name": "Van Winkle Family Reserve Rye 13 Year",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 299.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "028383",
+    "name": "Old Fitzgerald Bottled In Bond Decanter",
+    "size": "750ml",
+    "category": "AMERICAN WHISKEY",
+    "price": 159.99,
+    "source": "price-list-2026-Q4",
+    "rare": true
+  },
+  {
+    "code": "101052",
+    "name": "Old Forester 150 Anniversary",
+    "rare": true
+  }
+]

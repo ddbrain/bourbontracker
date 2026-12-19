@@ -92,14 +92,15 @@ An array of products. Only `code` (VA ABC's 6-digit product code) and `name` are
 [
   {"code": "018006", "name": "Buffalo Trace Bourbon", "size": "750ml",
    "category": "AMERICAN WHISKEY", "price": 28.99, "source": "price-list-2026-Q4"},
-  {"code": "020150", "name": "Pappy Van Winkle 15yr", "source": "manual", "keep": true},
+  {"code": "020150", "name": "Pappy Van Winkle 15yr", "source": "manual", "keep": true, "rare": true},
   {"code": "021540", "name": "Stagg Jr.", "status": "retired",
    "retired_on": "2026-12-19", "retired_reason": "not in price list"}
 ]
 ```
 - `status: "retired"` keeps the entry for the record but stops requesting it.
 - `keep: true` marks a code you never want suggested for retirement (e.g. lottery bottles).
-- `size` and `category` are copied into inventory records as `bt.size` / `bt.category`.
+- `rare: true` marks a hard-to-find bottle (allocated, limited or lottery releases). You set it; price-list updates never change it. See [Rare bottles](#rare-bottles).
+- `size`, `category` and `rare` are copied into inventory records as `bt.size` / `bt.category` / `bt.rare`.
 - The original format, an object of code to name (`{"018006": "Buffalo Trace"}`), still works.
 - Codes must be 6 digits and unique; unknown fields are rejected to catch typos.
 
@@ -123,6 +124,18 @@ The merge never deletes anything or changes a code's status:
 It reads only the downloaded file; nothing is fetched.
 
 Tracking more codes costs requests: about 1,900 whiskey codes is 10 VA requests per store per pull (200 codes each).
+
+## Rare bottles
+Flag the bottles you hunt for, by code, then report only those:
+```bash
+go run ./cmd/va-products -mark-rare 018416,022086,020150   # previous file -> products.json.bak
+go run ./cmd/va-products -unmark-rare 018006
+go run ./cmd/va-products -list-rare
+./tracker -fetch=false -report -report-rare
+```
+Codes must already be in `products.json`; nothing is written if any code is unknown.
+
+When `va-products` adds new codes from a price list, it flags those whose names match a rule in [`rare-names.txt`](rare-names.txt) (e.g. `Van Winkle`, `Four Roses + Limited Edition`), so next year's release is caught automatically. Matching ignores case, spaces and punctuation. Existing entries keep their flag, so a bottle you unmark stays unmarked. Use `-rare-names` for a different file. The report reads `products.json`, so a flag shows without a new pull. Rare bottles are often out of stock for months; mark them `"keep": true` too if you don't want the stale tracker to suggest retiring them.
 
 ## Stale codes
 The VA ABC API answers every code it is asked about, even made-up ones, with a quantity (0 when it has none), so it can't tell you a code is retired. Instead, after every complete VA pull the tracker records in `va-product-status.json` when each code was last in stock at **any** store:
@@ -171,6 +184,11 @@ go run ./cmd/generate-store-list   # probes VA ABC store numbers 0-499 (~500 req
 # Filter the report by product name/ID, or by NC listing type
 ./tracker -fetch=false -report -report-product blanton
 ./tracker -fetch=false -report -report-listing Allocation
+
+# Only rare bottles, a category, or a bottle size (VA)
+./tracker -fetch=false -report -report-rare
+./tracker -fetch=false -report -report-category scotch
+./tracker -fetch=false -report -report-size 750ml
 
 # Slow down requests: minimum time between request starts
 # (defaults 500ms for VA, 400ms for Wake; 100ms minimum)

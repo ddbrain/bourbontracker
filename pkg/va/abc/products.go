@@ -34,7 +34,11 @@ type Product struct {
 	Status string `json:"status,omitempty"` // StatusActive or StatusRetired
 	// Keep marks a code you never want suggested for retirement, such as a
 	// lottery bottle that is out of stock most of the year.
-	Keep          bool   `json:"keep,omitempty"`
+	Keep bool `json:"keep,omitempty"`
+	// Rare marks a hard-to-find bottle (allocated, limited or lottery
+	// releases). It is set by hand or with va-products -mark-rare, never by
+	// the price list, and lets the report show only rare bottles.
+	Rare          bool   `json:"rare,omitempty"`
 	RetiredOn     string `json:"retired_on,omitempty"` // YYYY-MM-DD
 	RetiredReason string `json:"retired_reason,omitempty"`
 }

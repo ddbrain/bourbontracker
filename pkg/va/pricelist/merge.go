@@ -21,6 +21,9 @@ const DefaultMinSize = "375ml"
 type Options struct {
 	Categories []string // headings to include, compared case-insensitively
 	MinML      float64  // smallest bottle; sizes not in ml/L are excluded
+	// Rare flags newly added products whose names match. Existing entries
+	// keep their flag, so a bottle you unmark stays unmarked.
+	Rare RareRules
 }
 
 // Select returns the items matching opts.
@@ -50,6 +53,7 @@ type Changes struct {
 	Dropped   []abc.Product // came from an earlier price list, missing from this one (kept)
 	NotListed []abc.Product // older entries not in this price list (kept)
 	Returned  []abc.Product // retired codes that are back in the selection (still retired)
+	NewRare   []abc.Product // added products flagged rare by Options.Rare
 	Refreshed int           // existing entries updated from the price list
 }
 
@@ -59,7 +63,7 @@ type Changes struct {
 //   - "manual" entries are yours: only their empty size, category or price
 //     are filled in.
 //   - Other entries found anywhere in the price list get its name, size,
-//     category, price and source; status, keep and retirement are kept.
+//     category, price and source; status, keep, rare and retirement are kept.
 //   - Entries missing from the price list are kept unchanged and reported,
 //     so the stale tracker and -review-stale decide what to retire.
 func Merge(existing []abc.Product, pl *PriceList, opts Options) ([]abc.Product, Changes) {
@@ -116,6 +120,10 @@ func Merge(existing []abc.Product, pl *PriceList, opts Options) ([]abc.Product, 
 			continue
 		}
 		p := abc.Product{Code: it.Code, Name: it.Name, Size: it.Size, Category: it.Category, Price: it.Price, Source: label}
+		if opts.Rare.Match(p.Name) {
+			p.Rare = true
+			ch.NewRare = append(ch.NewRare, p)
+		}
 		out = append(out, p)
 		ch.Added = append(ch.Added, p)
 	}
