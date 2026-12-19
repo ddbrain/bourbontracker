@@ -142,16 +142,22 @@ jobs:
         run: |
           IMAGE_TAG=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)
           echo "Checking container files..."
-          docker run --rm --platform=${{ matrix.platform }} --entrypoint ls $IMAGE_TAG -la /root/
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint ls $IMAGE_TAG -la /app/
 
           echo "Verifying tracker binary exists..."
-          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /root/tracker
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /app/tracker
 
           echo "Verifying products.json exists..."
-          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /root/products.json
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /app/products.json
 
           echo "Verifying stores file exists..."
-          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /root/stores
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /app/stores
+
+          echo "Verifying nc-products.json exists..."
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /app/nc-products.json
+
+          echo "Verifying container does not run as root..."
+          test "$(docker run --rm --platform=${{ matrix.platform }} --entrypoint id $IMAGE_TAG -u)" != "0"
 
       - name: Test tracker binary is executable
         run: |
@@ -160,7 +166,7 @@ jobs:
 
           # Test that the tracker binary runs (without fetching inventory)
           # This is a lightweight test - full tracker runs happen in deploy-cloudflare.yml
-          docker run --rm --platform=${{ matrix.platform }} --entrypoint /root/tracker $IMAGE_TAG --help 2>&1 | head -5 || true
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint /app/tracker $IMAGE_TAG --help 2>&1 | head -5 || true
 
           echo "✓ Tracker binary is executable (full inventory run happens in Cloudflare deployment)"
 
