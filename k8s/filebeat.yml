@@ -43,8 +43,10 @@ data:
     #cloud.id: ${ELASTIC_CLOUD_ID}
     #cloud.auth: ${ELASTIC_CLOUD_AUTH}
 
+    # Ship to this cluster's own ECK Elasticsearch service, never an external host.
     output.elasticsearch:
-      hosts: https://es-bt.spahr.dev:443
+      hosts: ["https://${ELASTICSEARCH_HOST}:${ELASTICSEARCH_PORT}"]
+      ssl.certificate_authorities: ["/etc/filebeat-es-ca/ca.crt"]
       username: ${ELASTICSEARCH_USERNAME}
       password: ${ELASTICSEARCH_PASSWORD}
 ---
@@ -77,7 +79,7 @@ spec:
         ]
         env:
         - name: ELASTICSEARCH_HOST
-          value: elasticsearch
+          value: bourbontracker-es-http.bourbontracker.svc
         - name: ELASTICSEARCH_PORT
           value: "9200"
         - name: ELASTICSEARCH_USERNAME
@@ -112,6 +114,9 @@ spec:
           subPath: filebeat.yml
         - name: data
           mountPath: /usr/share/filebeat/data
+        - name: es-ca
+          mountPath: /etc/filebeat-es-ca
+          readOnly: true
         - name: varlibdockercontainers
           mountPath: /var/lib/docker/containers
           readOnly: true
@@ -119,6 +124,10 @@ spec:
           mountPath: /var/log
           readOnly: true
       volumes:
+      # CA certificate ECK generates for the bourbontracker Elasticsearch HTTP endpoint
+      - name: es-ca
+        secret:
+          secretName: bourbontracker-es-http-certs-public
       - name: config
         configMap:
           defaultMode: 0640

@@ -15,7 +15,7 @@
 - `./tracker -output my-inventory.json`: Custom output file name.
 - `python3 -m http.server 8000`: Serve the UI locally after generating `inventory.json`.
 - `docker buildx build --platform linux/amd64,linux/arm64 -t bourbontracker .`: Build multi-arch image.
-- `docker run --rm -v $(pwd):/root ghcr.io/jeffspahr/bourbontracker:latest`: Run container and emit `inventory.json`.
+- `docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/jeffspahr/bourbontracker:latest`: Run container (non-root) and write inventory files to `./out`.
 
 ## Coding Style & Naming Conventions
 - Go code follows standard Go conventions; format with `gofmt`.

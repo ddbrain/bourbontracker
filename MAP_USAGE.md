@@ -66,10 +66,11 @@ This will create `inventory.json` in the current directory.
 **Docker execution:**
 ```bash
 docker build -t bourbontracker .
-docker run --rm -v $(pwd):/root bourbontracker
+mkdir -p out
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" bourbontracker
 ```
 
-The `-v` flag mounts the current directory so `inventory.json` is written to your host machine.
+The `-v` flag mounts `./out` so `inventory-va.json` and `inventory-nc.json` are written to your host machine.
 
 ### Step 4: View the Map
 

@@ -4,14 +4,15 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/jeffspahr/bourbontracker/pkg/tracker"
 )
 
 // NCProduct represents a product from NC ABC warehouse
@@ -35,7 +36,8 @@ func main() {
 
 	fmt.Fprintf(os.Stderr, "Fetching NC ABC warehouse stock data...\n")
 
-	resp, err := http.Get("https://abc2.nc.gov/StoresBoards/Stocks")
+	client := &http.Client{Timeout: 2 * time.Minute}
+	resp, err := client.Get("https://abc2.nc.gov/StoresBoards/Stocks")
 	if err != nil {
 		log.Fatalf("Failed to fetch stock page: %v", err)
 	}
@@ -45,7 +47,7 @@ func main() {
 		log.Fatalf("Unexpected status code: %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := tracker.ReadLimited(resp.Body, tracker.MaxPageResponseBytes)
 	if err != nil {
 		log.Fatalf("Failed to read response: %v", err)
 	}

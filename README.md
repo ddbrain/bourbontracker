@@ -151,14 +151,14 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for details on adding new states/counties
 # Pull the latest version
 docker pull ghcr.io/jeffspahr/bourbontracker:latest
 
-# Run and save inventory.json to current directory
-docker run --rm -v $(pwd):/root ghcr.io/jeffspahr/bourbontracker
+# Run and save inventory-va.json to ./out
+mkdir -p out
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/jeffspahr/bourbontracker:latest
 
-# Or specify a version
-docker pull ghcr.io/jeffspahr/bourbontracker:1.0.1
-docker run --rm -v $(pwd):/root ghcr.io/jeffspahr/bourbontracker:1.0.1
+# Add tracker flags after the image name, e.g. VA + Wake County
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/jeffspahr/bourbontracker:latest -va -wake
 ```
 
-**Note:** The `-v $(pwd):/root` flag mounts the current directory so `inventory.json` is written to your host machine for use with the Google Maps visualization.
+**Note:** The container runs as a non-root user and writes `inventory-va.json` and `inventory-nc.json` to `/app/out`. Mounting `./out` there keeps them on your host for the Google Maps visualization (and reuses `inventory-nc.json` as the Wake County cache on the next run). `--user` lets the container write to a directory owned by your host account.
 # Architecture in Kubernetes
  <img src="bourbontracker.png">

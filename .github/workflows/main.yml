@@ -15,6 +15,10 @@ on:
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
+# Least privilege by default; jobs that publish images widen this below.
+permissions:
+  contents: read
+
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
   unit-tests:
@@ -23,8 +27,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.26'
       - run: go test -race ./...
@@ -33,14 +37,17 @@ jobs:
   build:
     # The type of runner that the job will run on
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
 
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
       # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         
       - name: Docker Login
-        uses: docker/login-action@v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
@@ -48,7 +55,7 @@ jobs:
 
       - name: Set up QEMU
         id: qemu
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
         with:
           image: tonistiigi/binfmt:latest
           platforms: all
@@ -57,13 +64,13 @@ jobs:
         run: echo ${{ steps.qemu.outputs.platforms }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Docker metadata
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
-          images: ghcr.io/jeffspahr/bourbontracker
+          images: ghcr.io/${{ github.repository }}
           tags: |
             type=ref,event=branch
             type=ref,event=pr
@@ -74,7 +81,7 @@ jobs:
             type=sha,enable={{is_default_branch}}
 
       - name: Build and push Docker images
-        uses: docker/build-push-action@v6.18.0
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
         with:
           context: .
           file: ./Dockerfile
@@ -91,18 +98,21 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: read
     strategy:
       matrix:
         platform: [linux/amd64, linux/arm64]
 
     steps:
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
         with:
           platforms: all
 
       - name: Docker Login
-        uses: docker/login-action@v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
@@ -110,9 +120,9 @@ jobs:
 
       - name: Docker metadata
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
-          images: ghcr.io/jeffspahr/bourbontracker
+          images: ghcr.io/${{ github.repository }}
           tags: |
             type=ref,event=branch
             type=ref,event=pr
@@ -132,16 +142,22 @@ jobs:
         run: |
           IMAGE_TAG=$(echo "${{ steps.meta.outputs.tags }}" | head -n1)
           echo "Checking container files..."
-          docker run --rm --platform=${{ matrix.platform }} --entrypoint ls $IMAGE_TAG -la /root/
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint ls $IMAGE_TAG -la /app/
 
           echo "Verifying tracker binary exists..."
-          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /root/tracker
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /app/tracker
 
           echo "Verifying products.json exists..."
-          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /root/products.json
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /app/products.json
 
           echo "Verifying stores file exists..."
-          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /root/stores
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /app/stores
+
+          echo "Verifying nc-products.json exists..."
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint test $IMAGE_TAG -f /app/nc-products.json
+
+          echo "Verifying container does not run as root..."
+          test "$(docker run --rm --platform=${{ matrix.platform }} --entrypoint id $IMAGE_TAG -u)" != "0"
 
       - name: Test tracker binary is executable
         run: |
@@ -150,7 +166,7 @@ jobs:
 
           # Test that the tracker binary runs (without fetching inventory)
           # This is a lightweight test - full tracker runs happen in deploy-cloudflare.yml
-          docker run --rm --platform=${{ matrix.platform }} --entrypoint /root/tracker $IMAGE_TAG --help 2>&1 | head -5 || true
+          docker run --rm --platform=${{ matrix.platform }} --entrypoint /app/tracker $IMAGE_TAG --help 2>&1 | head -5 || true
 
           echo "✓ Tracker binary is executable (full inventory run happens in Cloudflare deployment)"
 

@@ -40,11 +40,12 @@ go build -o tracker ./cmd/tracker
 # Build multi-arch image
 docker buildx build --platform linux/amd64,linux/arm64 -t bourbontracker .
 
-# Run and save inventory.json to current directory
-docker run --rm -v $(pwd):/root ghcr.io/jeffspahr/bourbontracker:latest
+# Run (as non-root) and save inventory files to ./out
+mkdir -p out
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/jeffspahr/bourbontracker:latest
 
 # With custom flags
-docker run --rm -v $(pwd):/root ghcr.io/jeffspahr/bourbontracker:latest -va -wake
+docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" ghcr.io/jeffspahr/bourbontracker:latest -va -wake
 ```
 
 ### Web Visualization
