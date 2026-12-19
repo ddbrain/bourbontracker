@@ -121,7 +121,7 @@ pkg/
 
 ### Frontend (JavaScript/HTML)
 
-**Single-File Architecture**: `index.html` contains embedded CSS, JavaScript, and map logic.
+**Structure**: `index.html` holds the markup and CSS; all JavaScript and map logic live in `app.js`. The page's Content-Security-Policy (a `<meta>` tag in `index.html`) forbids inline scripts and `on*=` event handler attributes, so never add either: attach handlers in `startApp()` in `app.js`. `_headers` sets the remaining security headers on Cloudflare Pages.
 
 **Key Features**:
 - **IP Geolocation**: Auto-selects closest region using ipapi.co
@@ -131,9 +131,10 @@ pkg/
 - **Color Coding**: Green (>10 items), Orange (6-10), Red (1-5)
 
 **API Key Handling**:
-- Google Maps API key embedded inline during deployment (not separate config.js)
-- Sed replacement in GitHub Actions: `.github/workflows/deploy-cloudflare.yml:34`
-- Bypasses Cloudflare Access blocking issues
+- The Google Maps JavaScript API key is public by design (the browser must send it to Google); protect it with HTTP referrer and API restrictions in Google Cloud Console, not by hiding it
+- Deployment writes the key into `<meta name="google-maps-api-key">` in `index.html` and removes the local-only `config.js` tag (`.github/workflows/deploy-cloudflare.yml`, "Prepare deployment" step)
+- Local development defines `GOOGLE_MAPS_API_KEY` in the gitignored `config.js`; `getMapsApiKey()` in `app.js` reads the meta tag first, then `config.js`
+- Mailgun, Cloudflare and subscriptions tokens are server-side secrets and must never reach the frontend
 
 **Important Functions**:
 - `setDefaultRegionByLocation()`: Haversine distance calculation to nearest region
@@ -228,7 +229,7 @@ if *enableYourTracker {
 
 ## Common Gotchas
 
-1. **Cloudflare Access blocks all resources**: External scripts fail behind OAuth. Solution: Embed API keys inline during deployment.
+1. **Cloudflare Access and static files**: Every file the page loads (`app.js`, SVGs, inventory JSON) must be copied into `deploy/` by the deploy workflow; a missing file returns Access's login page instead of the resource. Don't inline scripts to work around this: the CSP blocks them.
 
 2. **CORS errors with inventory.json**: File must be served via HTTP server, not `file://` protocol.
 
@@ -244,7 +245,7 @@ if *enableYourTracker {
 
 - **Go**: 1.26
 - **goquery**: HTML parsing for Wake County scraper
-- **Google Maps JavaScript API**: Frontend visualization
+- **Google Maps JavaScript API**: Frontend visualization (allowed hosts in the CSP follow Google's Maps CSP guide)
 - **Cloudflare Pages**: Hosting with OAuth protection
 - **ipapi.co**: Free IP geolocation API
 
