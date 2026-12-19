@@ -41,6 +41,11 @@ type Tracker interface {
 	StoreCount() int
 }
 
+// MaxQuantity is the largest per-store, per-product bottle count accepted from
+// an upstream site. Real counts are in the tens or hundreds; larger values are
+// treated as bad data and dropped.
+const MaxQuantity = 10000
+
 // Config holds common configuration for all trackers
 type Config struct {
 	// BaseDelay is the delay between requests to avoid rate limiting

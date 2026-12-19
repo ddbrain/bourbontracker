@@ -203,22 +203,37 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 		}
 		refreshedStores++
 
-		// Convert to common inventory format
+		// Convert to common inventory format. Every field below comes from the
+		// VA ABC API, so records that fail validation are dropped and logged.
 		for i := range pIn.Products {
-			if pIn.Products[i].StoreInfo.Quantity <= 0 {
+			p := pIn.Products[i]
+			if p.StoreInfo.Quantity <= 0 {
 				continue // Skip items with no quantity
+			}
+			name, requested := t.products[p.ProductID]
+			if !requested {
+				fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned unrequested product %q for store %s; dropping it\n", p.ProductID, t.stores[h])
+				continue
+			}
+			if p.StoreInfo.Quantity > tracker.MaxQuantity {
+				fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned implausible quantity %d for product %s at store %s; dropping it\n", p.StoreInfo.Quantity, p.ProductID, t.stores[h])
+				continue
+			}
+			if !inVirginia(p.StoreInfo.Latitude, p.StoreInfo.Longitude) {
+				fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned coordinates outside Virginia (%v, %v) for store %s; dropping product %s\n", p.StoreInfo.Latitude, p.StoreInfo.Longitude, t.stores[h], p.ProductID)
+				continue
 			}
 
 			storeID, _ := strconv.Atoi(t.stores[h])
 			item := tracker.InventoryItem{
 				Timestamp:   time.Now(),
-				ProductName: tracker.NormalizeProductName(t.products[pIn.Products[i].ProductID]),
-				ProductID:   pIn.Products[i].ProductID,
+				ProductName: tracker.NormalizeProductName(name),
+				ProductID:   p.ProductID,
 				Location: tracker.Location{
-					Latitude:  pIn.Products[i].StoreInfo.Latitude,
-					Longitude: pIn.Products[i].StoreInfo.Longitude,
+					Latitude:  p.StoreInfo.Latitude,
+					Longitude: p.StoreInfo.Longitude,
 				},
-				Quantity: pIn.Products[i].StoreInfo.Quantity,
+				Quantity: p.StoreInfo.Quantity,
 				StoreID:  strconv.Itoa(storeID),
 				StoreURL: fmt.Sprintf("https://www.abc.virginia.gov/stores/store-%d", storeID),
 				State:    "VA",
@@ -234,6 +249,20 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 		return nil, fmt.Errorf("incomplete refresh: no stores returned inventory")
 	}
 	return inventory, nil
+}
+
+// Virginia's bounding box (about 36.54–39.47°N, 75.24–83.68°W) with a small margin.
+const (
+	minLatitude  = 36.0
+	maxLatitude  = 40.0
+	minLongitude = -84.0
+	maxLongitude = -75.0
+)
+
+// inVirginia reports whether API-supplied coordinates are plausibly a Virginia store,
+// so a hostile response cannot place markers anywhere on the map.
+func inVirginia(lat, lon float64) bool {
+	return lat >= minLatitude && lat <= maxLatitude && lon >= minLongitude && lon <= maxLongitude
 }
 
 func isNonexistentStore(status int, body []byte, store string) bool {

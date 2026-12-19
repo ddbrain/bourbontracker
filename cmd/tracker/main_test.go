@@ -210,7 +210,7 @@ func TestNonexistentVAStoreDoesNotBlockWakeCLI(t *testing.T) {
 				if r.URL.Query().Get("storeNumbers") == "78" {
 					status, body = 400, "No Store exists for store number &#39;078&#39;"
 				} else {
-					body = `{"products":[{"productId":"P","storeInfo":{"quantity":7,"storeId":32}}]}`
+					body = `{"products":[{"productId":"P","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":7,"storeId":32}}]}`
 				}
 			}
 			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
