@@ -99,7 +99,7 @@ func TestRetiredProductsAreNotRequested(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "stores"), []byte("32\n"), 0o600)
 	os.WriteFile(filepath.Join(dir, "products.json"), []byte(`[
-		{"code":"018006","name":"Buffalo Trace Bourbon","size":"750ml","category":"AMERICAN WHISKEY","rare":true},
+		{"code":"018006","name":"Buffalo Trace Bourbon","size":"750ml","category":"AMERICAN WHISKEY","rare":true,"price":28.99},
 		{"code":"021540","name":"Stagg Jr.","status":"retired"}]`), 0o600)
 	tr, err := New(filepath.Join(dir, "stores"), filepath.Join(dir, "products.json"))
 	if err != nil {
@@ -119,7 +119,7 @@ func TestRetiredProductsAreNotRequested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0].Size != "750ml" || items[0].Category != "AMERICAN WHISKEY" || !items[0].Rare {
+	if len(items) != 1 || items[0].Size != "750ml" || items[0].Category != "AMERICAN WHISKEY" || !items[0].Rare || items[0].Price != 28.99 {
 		t.Fatalf("size/category/rare not carried into inventory: %+v", items)
 	}
 	if items[0].StoreURL != "https://www.abc.virginia.gov/stores/32" {
