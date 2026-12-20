@@ -16,6 +16,7 @@
 
 # Tracker binary and output
 /tracker
+/server
 /tracker-new
 /alerter
 inventory.json
