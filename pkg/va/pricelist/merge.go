@@ -21,6 +21,10 @@ const DefaultMinSize = "375ml"
 type Options struct {
 	Categories []string // headings to include, compared case-insensitively
 	MinML      float64  // smallest bottle; sizes not in ml/L are excluded
+	// MinPrice skips items priced below it unless Rare matches their name,
+	// so allocated bottles sold at MSRP are still added. 0 means no limit.
+	// Products already in products.json are never removed by it.
+	MinPrice float64
 	// Rare flags newly added products whose names match. Existing entries
 	// keep their flag, so a bottle you unmark stays unmarked.
 	Rare RareRules
@@ -34,9 +38,13 @@ func Select(pl *PriceList, opts Options) []Item {
 	}
 	var out []Item
 	for _, it := range pl.Items {
-		if want[strings.ToUpper(it.Category)] && it.SizeML > 0 && it.SizeML >= opts.MinML {
-			out = append(out, it)
+		if !want[strings.ToUpper(it.Category)] || it.SizeML <= 0 || it.SizeML < opts.MinML {
+			continue
 		}
+		if opts.MinPrice > 0 && it.Price < opts.MinPrice && !opts.Rare.Match(it.Name) {
+			continue
+		}
+		out = append(out, it)
 	}
 	return out
 }

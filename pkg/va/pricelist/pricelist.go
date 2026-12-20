@@ -72,7 +72,8 @@ var (
 	sizePattern       = regexp.MustCompile(`(?i)^(\d*\.?\d+)\s*(ml|l)$`)
 )
 
-const maxPrice = 100000
+// MaxPrice is the highest price accepted from a price list.
+const MaxPrice = 100000
 
 // Parse reads one price-list file.
 func Parse(file string) (*PriceList, error) {
@@ -133,7 +134,7 @@ func Parse(file string) (*PriceList, error) {
 				pl.Skipped++
 				continue
 			}
-			if p, err := strconv.ParseFloat(cell(row, "Price"), 64); err == nil && p >= 0 && p <= maxPrice {
+			if p, err := strconv.ParseFloat(cell(row, "Price"), 64); err == nil && p >= 0 && p <= MaxPrice {
 				item.Price = p
 			}
 			item.SizeML = sizeML(item.Size)

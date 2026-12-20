@@ -40,6 +40,7 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) error {
 	productsFile := flags.String("products", "products.json", "products.json to update (created if missing)")
 	categories := flags.String("categories", strings.Join(pricelist.DefaultCategories, ","), "Comma-separated price-list headings to include")
 	minSize := flags.String("min-size", pricelist.DefaultMinSize, "Smallest bottle to include, e.g. 375ml or 1L")
+	minPrice := flags.Float64("min-price", 0, "Skip bottles priced below this (e.g. 99.99) unless the -rare-names rules match; 0 = no limit. Existing products are kept")
 	dryRun := flags.Bool("dry-run", false, "Show the changes without writing products.json")
 	verbose := flags.Bool("v", false, "List every added and renamed product")
 	markRare := flags.String("mark-rare", "", "Comma-separated product codes to flag as rare (edits -products only; no price list needed)")
@@ -62,7 +63,10 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	opts := pricelist.Options{MinML: minML}
+	if !(*minPrice >= 0 && *minPrice <= pricelist.MaxPrice) {
+		return fmt.Errorf("-min-price must be between 0 and %d", pricelist.MaxPrice)
+	}
+	opts := pricelist.Options{MinML: minML, MinPrice: *minPrice}
 	for _, c := range strings.Split(*categories, ",") {
 		if c = strings.TrimSpace(c); c != "" {
 			opts.Categories = append(opts.Categories, c)
@@ -100,7 +104,15 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) error {
 		fmt.Fprintf(stderr, "WARNING: this is the %s list but it is now %s; a newer list is probably available at %s\n", pl.Quarter(), cur.Quarter(), downloadsPage)
 	}
 	selected := pricelist.Select(pl, opts)
-	fmt.Fprintf(stdout, "Selecting %s at %s and up: %d products\n", strings.Join(opts.Categories, ", "), *minSize, len(selected))
+	fmt.Fprintf(stdout, "Selecting %s at %s and up", strings.Join(opts.Categories, ", "), *minSize)
+	if opts.MinPrice > 0 {
+		noLimit := opts
+		noLimit.MinPrice = 0
+		skipped := len(pricelist.Select(pl, noLimit)) - len(selected)
+		fmt.Fprintf(stdout, ", priced $%.2f and up or rare by name: %d products (%d cheaper skipped)\n", opts.MinPrice, len(selected), skipped)
+	} else {
+		fmt.Fprintf(stdout, ": %d products\n", len(selected))
+	}
 
 	// Load the current products (either format).
 	original, err := os.ReadFile(*productsFile)

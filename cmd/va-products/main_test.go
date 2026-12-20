@@ -127,6 +127,11 @@ func TestErrors(t *testing.T) {
 	if _, _, err := runIn(t, dir, q4, "-min-size", "12oz"); err == nil {
 		t.Fatal("bad -min-size accepted")
 	}
+	for _, bad := range []string{"-1", "NaN", "Inf", "100001"} {
+		if _, _, err := runIn(t, dir, q4, "-min-price", bad); err == nil {
+			t.Fatalf("-min-price %s accepted", bad)
+		}
+	}
 }
 
 func TestMarkAndUnmarkRare(t *testing.T) {
@@ -212,5 +217,22 @@ func TestRareNamesFlagNewProducts(t *testing.T) {
 	os.WriteFile(rules, []byte("+\n"), 0o644)
 	if _, _, err := runIn(t, dir, q4, "-rare-names", rules); err == nil {
 		t.Fatal("bad rules file accepted")
+	}
+}
+
+func TestMinPriceKeepsRareBottles(t *testing.T) {
+	dir := setup(t, "")
+	rules := filepath.Join(dir, "rare-names.txt")
+	os.WriteFile(rules, []byte("Stagg\n"), 0o644)
+	out, errOut, err := runIn(t, dir, q4, "-rare-names", rules, "-min-price", "99.99")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	if !strings.Contains(out, "priced $99.99 and up or rare by name: 1 products (1 cheaper skipped)") {
+		t.Fatalf("output:\n%s", out)
+	}
+	products, _ := abc.LoadProducts(filepath.Join(dir, "products.json"))
+	if len(products) != 1 || products[0].Code != "021538" || !products[0].Rare {
+		t.Fatalf("products: %+v", products)
 	}
 }
