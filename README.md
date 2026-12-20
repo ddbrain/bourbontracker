@@ -19,7 +19,7 @@ Track rare bourbon and spirits availability across multiple states' ABC stores w
 - 🌎 **Multi-state support** - Virginia ABC (390 stores) + North Carolina Wake County (15 stores)
 - 🧠 **Smart caching** - Intelligent request optimization reduces API calls by 80% on scheduled runs
 - 🏷️ **Listing type filters** - Filter NC products by Limited, Allocation, Listed, Barrel, Christmas
-- 🔎 **Rare, category and price filters** - Narrow VA results to rare bottles, a whiskey category or a price range
+- 🔎 **Rare, category, size and price filters** - Narrow VA results to rare bottles, a whiskey category, a bottle size or a price range
 - 📋 **List view** - A sortable table of the same results (product, size, price, quantity, store link); works without a Maps API key
 - 📍 **Zip code search** - Show stores within 5–100 miles of a VA or NC zip code, nearest first
 - 📊 **Comprehensive tracking** - 48,850+ items including rare allocations (Pappy, Blanton's, Buffalo Trace, etc.)
@@ -59,7 +59,7 @@ go run ./cmd/server
 
 The server only listens on this computer (`-addr` must be a loopback address), serves just the page files (never `.git`, `subscriptions.json` or price lists), and tells the browser not to reuse old copies, so a plain reload always shows new code. Refresh requests are accepted only from the page itself. `python3 -m http.server 8000` still works for the map, without live refresh.
 
-**Filters and list view:** the rare, category and price filters use VA data only (Wake County items have no price, category or rare flag), so they're hidden when North Carolina is selected. The **List** button shows the filtered results as a table, sortable by product, price, quantity, store number or distance. With no Maps API key in `config.js`, or if Google Maps fails to load, the page opens in the list view.
+**Filters and list view:** the rare, category, size and price filters use VA data only (Wake County items have no price, category, size or rare flag), so they're hidden when North Carolina is selected. The **List** button shows the filtered results as a table, sortable by product, price, quantity, store number or distance. With no Maps API key in `config.js`, or if Google Maps fails to load, the page opens in the list view.
 
 **Zip code search:** zip codes are looked up in `zip-centroids.json`, served with the page, so they're never sent anywhere. It holds the US Census Bureau's zip code area (ZCTA) centroids for VA, NC and nearby areas; distances are straight-line from the zip area's center. To rebuild it, download the Census ZCTA Gazetteer file, unzip it, and run `python3 -I scripts/build-zip-centroids.py 2024_Gaz_zcta_national.txt > zip-centroids.json`.
 

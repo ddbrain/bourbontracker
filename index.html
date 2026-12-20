@@ -290,7 +290,7 @@
             background: #c9deeb;
         }
 
-        #region-select, #listing-select, #category-select {
+        #region-select, #listing-select, #category-select, #size-select {
             width: 100%;
             min-width: 0;
             min-height: 46px;
@@ -311,11 +311,11 @@
             background-size: 10px 6px;
         }
 
-        #region-select:hover, #listing-select:hover, #category-select:hover {
+        #region-select:hover, #listing-select:hover, #category-select:hover, #size-select:hover {
             border-color: #3498db;
         }
 
-        #region-select:focus, #listing-select:focus, #category-select:focus {
+        #region-select:focus, #listing-select:focus, #category-select:focus, #size-select:focus {
             outline: none;
             border-color: #3498db;
         }
@@ -454,6 +454,7 @@
         #listing-filter { flex-basis: 170px; }
         #detail-filters { display: contents; } /* its controls join the #filters row */
         #category-filter { flex: 0 1 200px; }
+        #size-filter { flex: 0 1 130px; }
         #price-filter { flex: 0 0 auto; border: 0; margin: 0; padding: 0; min-width: 0; }
         #price-filter legend {
             padding: 0 0 6px;
@@ -625,6 +626,7 @@
             .filter-group { flex: 1 1 270px; }
             #listing-filter { flex: 1 1 170px; }
             #category-filter { flex: 1 1 200px; }
+            #size-filter { flex: 1 1 130px; }
             #product-filter { flex: 1 1 100%; }
             .filter-btn { flex: 1; }
             #product-dropdown { max-height: min(360px, 45dvh); }
@@ -719,6 +721,12 @@
                     <option value="all">All Categories</option>
                 </select>
             </div>
+            <div class="filter-group" id="size-filter">
+                <label for="size-select">Size:</label>
+                <select name="size" id="size-select">
+                    <option value="all">All Sizes</option>
+                </select>
+            </div>
             <fieldset class="filter-group" id="price-filter">
                 <legend>Price ($):</legend>
                 <div class="price-range">
@@ -779,7 +787,7 @@
             <button class="filter-btn filter-btn-select" id="retry-button">Try again</button>
         </div>
         <div id="empty-results" class="map-message" role="status" hidden>
-            <p>No inventory matches these filters. Try a wider price range, another category or listing type, or clear your product selection.</p>
+            <p>No inventory matches these filters. Try a wider price range, another category, size or listing type, or clear your product selection.</p>
             <button class="filter-btn filter-btn-clear" id="reset-filters-button">Reset filters</button>
         </div>
     </main>

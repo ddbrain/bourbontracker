@@ -13,12 +13,13 @@ let selectedListing = 'all';
 // Detail filters (VA only: NC items have no price, category or rare flag).
 let rareOnly = false;
 let selectedCategory = 'all';
+let selectedSize = 'all';
 let priceMin = null; // dollars, or null for no limit
 let priceMax = null;
 let regionInitialized = false;
 let inventoryRequest = 0;
 const REGION_STORAGE_KEY = 'bt-region';
-const DETAIL_CONTROLS = ['rare-only', 'category-select', 'price-min', 'price-max'];
+const DETAIL_CONTROLS = ['rare-only', 'category-select', 'size-select', 'price-min', 'price-max'];
 let currentView = 'map'; // 'map' or 'list'
 let listSort = 'product';
 let lastFiltered = []; // what the current filters show, for the list view
@@ -220,7 +221,7 @@ async function loadInventory() {
             inventory = applyProductCatalog(inventory, catalog);
         }
         allInventory = inventory;
-        populateCategorySelector(inventory);
+        populateDetailSelectors(inventory);
         populateProductSelector(inventory);
         // Keep only selections that exist in the newly loaded region.
         selectedProducts = new Set([...selectedProducts].filter(id => allProducts[id]));
@@ -644,7 +645,7 @@ function matchesLocation(item) {
 }
 
 function detailFiltersActive() {
-    return rareOnly || selectedCategory !== 'all' || priceMin !== null || priceMax !== null;
+    return rareOnly || selectedCategory !== 'all' || selectedSize !== 'all' || priceMin !== null || priceMax !== null;
 }
 
 // True when an item passes the rare, category and price filters. Items
@@ -652,6 +653,7 @@ function detailFiltersActive() {
 function matchesDetailFilters(item) {
     if (rareOnly && item['bt.rare'] !== true) return false;
     if (selectedCategory !== 'all' && item['bt.category'] !== selectedCategory) return false;
+    if (selectedSize !== 'all' && item['bt.size'] !== selectedSize) return false;
     if (priceMin !== null || priceMax !== null) {
         const price = item['bt.price'];
         if (!formatPrice(price)) return false;
@@ -661,32 +663,59 @@ function matchesDetailFilters(item) {
     return true;
 }
 
-// Fills the category menu from the loaded inventory, keeping the current
-// choice when it still exists.
-function populateCategorySelector(inventory) {
-    const select = document.getElementById('category-select');
-    const categories = new Set();
+// Bottle size in ml for sorting ("750ml" -> 750, "1.75L" -> 1750), else Infinity.
+function sizeInMl(size) {
+    const match = /^(\d*\.?\d+)\s*(ml|l)$/i.exec(size.trim());
+    if (!match) return Infinity;
+    return Number(match[1]) * (match[2].toLowerCase() === 'l' ? 1000 : 1);
+}
+
+// Collects the distinct string values of an inventory field (at most 100).
+function distinctValues(inventory, field) {
+    const values = new Set();
     for (const item of inventory) {
-        const category = item?.['bt.category'];
-        if (typeof category === 'string' && category && categories.size < 100) categories.add(category);
+        const value = item?.[field];
+        if (typeof value === 'string' && value && values.size < 100) values.add(value);
     }
-    if (!categories.has(selectedCategory)) selectedCategory = 'all';
+    return values;
+}
+
+// Replaces a menu's options with "all" plus the given values, set as text.
+function fillMenu(select, allLabel, values, label) {
     const all = document.createElement('option');
     all.value = 'all';
-    all.textContent = 'All Categories';
-    const options = [...categories].sort().map(category => {
+    all.textContent = allLabel;
+    const options = values.map(value => {
         const option = document.createElement('option');
-        option.value = category;
-        option.textContent = categoryLabel(category);
+        option.value = value;
+        option.textContent = label(value);
         return option;
     });
     select.replaceChildren(all, ...options);
-    select.value = selectedCategory;
+}
+
+// Fills the category and size menus from the loaded inventory, keeping the
+// current choices when they still exist.
+function populateDetailSelectors(inventory) {
+    const categories = distinctValues(inventory, 'bt.category');
+    if (!categories.has(selectedCategory)) selectedCategory = 'all';
+    const categorySelect = document.getElementById('category-select');
+    fillMenu(categorySelect, 'All Categories', [...categories].sort(), categoryLabel);
+    categorySelect.value = selectedCategory;
+
+    const sizes = distinctValues(inventory, 'bt.size');
+    if (!sizes.has(selectedSize)) selectedSize = 'all';
+    const sizeSelect = document.getElementById('size-select');
+    fillMenu(sizeSelect, 'All Sizes',
+        [...sizes].sort((a, b) => (sizeInMl(a) - sizeInMl(b)) || a.localeCompare(b)),
+        size => size);
+    sizeSelect.value = selectedSize;
 }
 
 function filterByDetails() {
     rareOnly = document.getElementById('rare-only').checked === true;
     selectedCategory = document.getElementById('category-select').value || 'all';
+    selectedSize = document.getElementById('size-select').value || 'all';
     const minInput = document.getElementById('price-min');
     const maxInput = document.getElementById('price-max');
     priceMin = parsePriceInput(minInput.value);
@@ -702,10 +731,12 @@ function filterByDetails() {
 function clearDetailFilters() {
     rareOnly = false;
     selectedCategory = 'all';
+    selectedSize = 'all';
     priceMin = null;
     priceMax = null;
     document.getElementById('rare-only').checked = false;
     document.getElementById('category-select').value = 'all';
+    document.getElementById('size-select').value = 'all';
     for (const id of ['price-min', 'price-max']) {
         const input = document.getElementById(id);
         input.value = '';
@@ -1120,6 +1151,7 @@ function startApp() {
     document.getElementById('listing-select').addEventListener('change', filterByListing);
     document.getElementById('rare-only').addEventListener('change', filterByDetails);
     document.getElementById('category-select').addEventListener('change', filterByDetails);
+    document.getElementById('size-select').addEventListener('change', filterByDetails);
     const filterByDetailsSoon = debounce(filterByDetails, 300);
     document.getElementById('price-min').addEventListener('input', filterByDetailsSoon);
     document.getElementById('price-max').addEventListener('input', filterByDetailsSoon);
