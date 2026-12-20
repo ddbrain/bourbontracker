@@ -178,3 +178,20 @@ func TestCatalogOverridesItemDetails(t *testing.T) {
 		t.Fatalf("catalog not applied:\n%s", out)
 	}
 }
+
+func TestPriceInHeading(t *testing.T) {
+	items := []tracker.InventoryItem{
+		{ProductName: "Blanton's Single Barrel Bourbon", ProductID: "016850", State: "VA", StoreID: "1", Quantity: 1, Size: "750ml", Price: 82.99},
+		{ProductName: "Stagg", ProductID: "021538", State: "VA", StoreID: "1", Quantity: 1, Price: 1e9}, // bad data: not shown
+		{ProductName: "Weller 12", ProductID: "wake-1", State: "NC", StoreID: "x", Quantity: 1},
+	}
+	out := render(t, items, Options{})
+	if !strings.Contains(out, "Blanton's Single Barrel Bourbon (750ml, $82.99):") || strings.Contains(out, "1000000000") || !strings.Contains(out, "\nStagg: 1 bottle") {
+		t.Fatalf("prices:\n%s", out)
+	}
+	// products.json has the latest price; an old pull's price is replaced.
+	out = render(t, items, Options{Catalog: map[string]ProductInfo{"016850": {Price: 84.99}}})
+	if !strings.Contains(out, "(750ml, $84.99)") {
+		t.Fatalf("catalog price not used:\n%s", out)
+	}
+}

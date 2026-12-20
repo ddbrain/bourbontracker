@@ -262,7 +262,7 @@ func reportCatalog() map[string]report.ProductInfo {
 	}
 	catalog := make(map[string]report.ProductInfo, len(products))
 	for _, p := range products {
-		catalog[p.Code] = report.ProductInfo{Size: p.Size, Category: p.Category, Rare: p.Rare}
+		catalog[p.Code] = report.ProductInfo{Size: p.Size, Category: p.Category, Rare: p.Rare, Price: p.Price}
 	}
 	return catalog
 }

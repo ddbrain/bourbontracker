@@ -137,6 +137,51 @@ function initMap() {
     loadInventory();
 }
 
+// Loads the VA products file served next to the inventory files and returns
+// a Map of product code to its current details. products.json is optional: if
+// it is missing or malformed the map uses the details saved in each inventory
+// item, so this never throws.
+async function loadProductCatalog() {
+    const catalog = new Map();
+    try {
+        const response = await fetch('products.json', { cache: 'no-cache' });
+        if (!response.ok) return catalog;
+        const products = await response.json();
+        if (!Array.isArray(products)) return catalog;
+        for (const product of products.slice(0, 20000)) {
+            if (!product || typeof product !== 'object' || typeof product.code !== 'string' ||
+                !/^[0-9]{6}$/.test(product.code)) {
+                continue;
+            }
+            catalog.set(product.code, {
+                price: product.price,
+                rare: product.rare === true,
+                size: typeof product.size === 'string' ? product.size.slice(0, 20) : undefined,
+                category: typeof product.category === 'string' ? product.category.slice(0, 60) : undefined
+            });
+        }
+    } catch (error) {
+        console.warn('products.json not loaded; using inventory details:', error);
+    }
+    return catalog;
+}
+
+// Returns inventory with VA items' price, rare, size and category taken from
+// the catalog when their code is listed. NC items are never changed.
+function applyProductCatalog(inventory, catalog) {
+    if (!catalog.size) return inventory;
+    return inventory.map(item => {
+        if (!item || item['bt.state'] !== 'VA') return item;
+        const details = catalog.get(String(item['bt.productId']));
+        if (!details) return item;
+        const updated = { ...item, 'bt.rare': details.rare };
+        if (formatPrice(details.price)) updated['bt.price'] = details.price;
+        if (details.size) updated['bt.size'] = details.size;
+        if (details.category) updated['bt.category'] = details.category;
+        return updated;
+    });
+}
+
 async function loadInventory() {
     const request = ++inventoryRequest;
     let loaded = false;
@@ -198,6 +243,12 @@ async function loadInventory() {
         }
 
         if (request !== inventoryRequest) return;
+        if (selectedRegion !== 'NC') {
+            // VA details (price, rare, size, category) are kept current in products.json.
+            const catalog = await loadProductCatalog();
+            if (request !== inventoryRequest) return;
+            inventory = applyProductCatalog(inventory, catalog);
+        }
         allInventory = inventory;
         populateProductSelector(inventory);
         // Keep only selections that exist in the newly loaded region.
@@ -651,6 +702,13 @@ function safeExternalUrl(value) {
     }
 }
 
+// Price-list price as "$82.99", or null when missing or implausible.
+function formatPrice(value) {
+    const price = Number(value);
+    if (!Number.isFinite(price) || price <= 0 || price > 100000) return null;
+    return `$${price.toFixed(2)}`;
+}
+
 function showInfoWindow(marker, store) {
     const content = createTextElement('div', undefined, 'info-window');
     content.appendChild(createTextElement('h3', `Store #${store.storeId}`));
@@ -668,13 +726,33 @@ function showInfoWindow(marker, store) {
 
         const entry = createTextElement('div', undefined, '',
             'margin: 15px 0; padding: 10px 0; border-top: 2px solid #ecf0f1;');
-        entry.appendChild(createTextElement('div', item['bt.productName'], '',
-            'font-weight: 600; color: #2c3e50; margin-bottom: 8px;'));
+        const title = createTextElement('div', item['bt.productName'], '',
+            'font-weight: 600; color: #2c3e50; margin-bottom: 8px;');
+        if (item['bt.rare'] === true) {
+            title.appendChild(createTextElement('span', 'Rare', 'rare-tag',
+                'margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: #8e44ad; color: #fff; font-size: 11px; font-weight: 600;'));
+        }
+        entry.appendChild(title);
+
+        if (typeof item['bt.size'] === 'string' && item['bt.size']) {
+            const sizeRow = createTextElement('div', undefined, 'info-detail');
+            sizeRow.appendChild(createTextElement('span', 'Size:', 'info-label'));
+            sizeRow.appendChild(createTextElement('span', item['bt.size'].slice(0, 20), 'info-value'));
+            entry.appendChild(sizeRow);
+        }
 
         const quantityRow = createTextElement('div', undefined, 'info-detail');
         quantityRow.appendChild(createTextElement('span', 'Quantity:', 'info-label'));
         quantityRow.appendChild(createTextElement('span', item['bt.quantity'], `info-value ${quantityClass}`));
         entry.appendChild(quantityRow);
+
+        const price = formatPrice(item['bt.price']);
+        if (price) {
+            const priceRow = createTextElement('div', undefined, 'info-detail');
+            priceRow.appendChild(createTextElement('span', 'Price:', 'info-label'));
+            priceRow.appendChild(createTextElement('span', price, 'info-value'));
+            entry.appendChild(priceRow);
+        }
 
         const productRow = createTextElement('div', undefined, 'info-detail');
         productRow.appendChild(createTextElement('span', 'Product ID:', 'info-label'));

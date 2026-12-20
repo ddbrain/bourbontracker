@@ -245,6 +245,89 @@ test('store popups render scraped inventory fields as text, not HTML', () => {
     assert.equal(links[0].href, 'https://wakeabc.com/search-our-inventory/');
 });
 
+test('store popups show valid prices and skip bad ones', () => {
+    const app = application(async () => response([]));
+    let rendered;
+    app.context.capture = content => { rendered = content; };
+    app.context.store = {
+        storeId: '32',
+        state: 'VA',
+        items: [
+            { ...inventoryItem('VA', 'a'), 'bt.price': 82.99 },
+            { ...inventoryItem('VA', 'b'), 'bt.price': '<b>9</b>' },
+            { ...inventoryItem('VA', 'c'), 'bt.price': -5 },
+            { ...inventoryItem('VA', 'd'), 'bt.price': 1e12 },
+            inventoryItem('VA', 'e')
+        ]
+    };
+    app.run('infoWindow = { setContent: capture, open() {} }; showInfoWindow({}, store)');
+    const texts = [];
+    const walk = node => { texts.push(node.textContent); node.children.forEach(walk); };
+    walk(rendered);
+    assert.equal(texts.filter(text => text === 'Price:').length, 1, 'only the valid price is shown');
+    assert.ok(texts.includes('$82.99'));
+});
+
+test('VA details come from products.json when it loads, NC items are untouched', async () => {
+    const products = [
+        { code: '000001', name: 'A', price: 84.99, rare: true, size: '750ml', category: 'AMERICAN WHISKEY' },
+        { code: '000002', name: 'B', price: 1e12, rare: false },
+        { code: 'bad', price: 1 },
+        null
+    ];
+    const app = application(async url => {
+        if (url === 'products.json') return response(products);
+        return response(url.includes('-va.')
+            ? [{ ...inventoryItem('VA', '000001'), 'bt.price': 82.99 },
+               { ...inventoryItem('VA', '000002'), 'bt.price': 49.99, 'bt.rare': true },
+               inventoryItem('VA', '000003')]
+            : [{ ...inventoryItem('NC', '000001'), 'bt.state': 'NC' }]);
+    });
+    app.run("selectedRegion = 'all'");
+    await app.run('loadInventory()');
+    const item = (state, id) => app.run(`allInventory.find(i => i['bt.state'] === '${state}' && i['bt.productId'] === '${id}')`);
+    const a = item('VA', '000001');
+    assert.equal(a['bt.price'], 84.99, 'current price replaces the pulled one');
+    assert.equal(a['bt.rare'], true);
+    assert.equal(a['bt.size'], '750ml');
+    const b = item('VA', '000002');
+    assert.equal(b['bt.price'], 49.99, 'implausible catalog price keeps the pulled one');
+    assert.equal(b['bt.rare'], false, 'unmarked in products.json');
+    assert.equal(item('VA', '000003')['bt.rare'], undefined, 'codes not in products.json are unchanged');
+    assert.equal(item('NC', '000001')['bt.rare'], undefined, 'NC items never use the VA catalog');
+});
+
+test('a missing or malformed products.json falls back to inventory details', async () => {
+    for (const products of [() => { throw new Error('offline'); }, () => ({ ok: false }), () => response({ code: '000001' })]) {
+        const app = application(async url => url === 'products.json'
+            ? products()
+            : response([{ ...inventoryItem('VA', '000001'), 'bt.price': 82.99, 'bt.rare': true }]));
+        await app.run('loadInventory()');
+        assert.equal(app.getElement('error').hidden, true, 'no error shown');
+        assert.equal(app.run("allInventory[0]['bt.price']"), 82.99);
+        assert.equal(app.run("allInventory[0]['bt.rare']"), true);
+    }
+});
+
+test('store popups show a rare tag and the bottle size as text', () => {
+    const app = application(async () => response([]));
+    let rendered;
+    app.context.capture = content => { rendered = content; };
+    app.context.store = {
+        storeId: '32', state: 'VA',
+        items: [
+            { ...inventoryItem('VA', 'a'), 'bt.rare': true, 'bt.size': '<i>750ml</i>' },
+            { ...inventoryItem('VA', 'b'), 'bt.rare': 'yes' }
+        ]
+    };
+    app.run('infoWindow = { setContent: capture, open() {} }; showInfoWindow({}, store)');
+    const texts = [];
+    const walk = node => { texts.push(node.textContent); node.children.forEach(walk); };
+    walk(rendered);
+    assert.equal(texts.filter(text => text === 'Rare').length, 1, 'only a literal true marks a bottle rare');
+    assert.ok(texts.includes('<i>750ml</i>'), 'size is rendered as text');
+});
+
 test('product IDs that name Object.prototype members do not pollute prototypes', async () => {
     const app = application(async () => response([
         inventoryItem('VA', '__proto__'),

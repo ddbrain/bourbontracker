@@ -39,6 +39,7 @@ type Options struct {
 type ProductInfo struct {
 	Size, Category string
 	Rare           bool
+	Price          float64
 }
 
 type row struct {
@@ -49,6 +50,7 @@ type row struct {
 type product struct {
 	name, size, category string
 	rare                 bool
+	price                float64
 	total                int
 	rows                 []row
 }
@@ -85,9 +87,12 @@ func Write(w io.Writer, items []tracker.InventoryItem, opts Options) error {
 		if listingFilter != "" && !strings.EqualFold(listing, listingFilter) {
 			continue
 		}
-		size, category, rare := clean(item.Size), clean(item.Category), item.Rare
+		size, category, rare, price := clean(item.Size), clean(item.Category), item.Rare, item.Price
 		if info, ok := opts.Catalog[item.ProductID]; ok && item.State == "VA" {
 			rare = info.Rare
+			if info.Price > 0 {
+				price = info.Price
+			}
 			if info.Size != "" {
 				size = clean(info.Size)
 			}
@@ -113,6 +118,9 @@ func Write(w io.Writer, items []tracker.InventoryItem, opts Options) error {
 		}
 		// One flagged code marks the group (a name and size can span codes).
 		p.rare = p.rare || rare
+		if price > 0 && price <= maxPrice && (p.price == 0 || price < p.price) {
+			p.price = price // lowest price when codes in a group differ
+		}
 		p.total += item.Quantity
 		p.rows = append(p.rows, row{
 			state:    orDash(clean(item.State)),
@@ -179,7 +187,10 @@ func Write(w io.Writer, items []tracker.InventoryItem, opts Options) error {
 	return err
 }
 
-// heading is a product's title line: "[RARE] Name (750ml, AMERICAN WHISKEY)".
+// maxPrice matches the products.json limit; larger values are bad data.
+const maxPrice = 100000
+
+// heading is a product's title line: "[RARE] Name (750ml, AMERICAN WHISKEY, $82.99)".
 func heading(p *product) string {
 	var details []string
 	// Older product names sometimes end in the size ("Blantons 375ml").
@@ -188,6 +199,9 @@ func heading(p *product) string {
 	}
 	if p.category != "" {
 		details = append(details, p.category)
+	}
+	if p.price > 0 {
+		details = append(details, fmt.Sprintf("$%.2f", p.price))
 	}
 	h := p.name
 	if len(details) > 0 {
