@@ -76,10 +76,13 @@ The map needs to be served through a web server (browsers block loading local JS
 
 **Local Development (Recommended):**
 
-Start a simple web server in the project directory:
+Start the local server in the project directory:
 
 ```bash
-# Python 3
+# Recommended: serves the map and store pages, with live store refresh
+go run ./cmd/server
+
+# Or Python 3 (map only, no live refresh)
 python3 -m http.server 8000
 
 # Or Python 2

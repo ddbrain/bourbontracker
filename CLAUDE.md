@@ -15,6 +15,7 @@ This fork runs the tracker and map **locally only**. Nothing is deployed or publ
 - The `Deploy to Cloudflare Pages`, `Refresh Inventory` and `Release` workflows are disabled in GitHub and must not be enabled or triggered.
 - CI (`.github/workflows/main.yml`) only runs tests; it builds and publishes no Docker images.
 - Do not run the tracker in CI or trigger workflows that contact VA ABC or Wake ABC. Each local run makes ~381 VA ABC requests, so run it deliberately.
+- The local server's "Refresh this store now" button contacts VA ABC for one store; never call that endpoint from tests or scripts (tests stub `http.DefaultTransport`).
 
 ## Build & Run Commands
 
@@ -85,11 +86,13 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$(pwd)/out:/app/out" bourbontrack
 ### Web Visualization
 
 ```bash
-# Serve the map locally (after running tracker)
-python3 -m http.server 8000
+# Serve the map and store pages locally (after running tracker)
+go run ./cmd/server                 # -va-delay 1s-3s, -cooldown 2m, -addr 127.0.0.1:8001
 
 # Open http://localhost:8000 in browser
 ```
+
+`cmd/server` (stdlib only) serves an allowlist of page files (`pageFiles` plus root svg/png/ico) with `Cache-Control: no-cache`, and refreshes one VA store on `POST /api/va/stores/{id}/refresh` (each click contacts VA ABC: one request per product batch). Keep its protections: loopback-only `-addr`, loopback `Host` check (DNS rebinding), POSTs need the page's own `Origin` and `Content-Type: application/json` (CSRF), one refresh at a time, per-store cooldown, failed refreshes leave `inventory-va.json` unchanged (`tracker.SaveInventory` is atomic). `python3 -m http.server` still works for the map but has no refresh.
 
 ### CI
 
@@ -159,7 +162,7 @@ pkg/
 
 ### Frontend (JavaScript/HTML)
 
-**Structure**: `index.html` holds the markup and CSS; all JavaScript and map logic live in `app.js`. The page's Content-Security-Policy (a `<meta>` tag in `index.html`) forbids inline scripts and `on*=` event handler attributes, so never add either: attach handlers in `startApp()` in `app.js`. `_headers` sets the remaining security headers on Cloudflare Pages.
+**Structure**: `index.html` holds the markup and CSS; map logic lives in `app.js`, helpers shared with the store page in `common.js` (loaded first). `store.html` + `store.js` are the store page (`store.html?state=VA&id=32`), with a stricter CSP (same-origin scripts and connections only). The page's Content-Security-Policy (a `<meta>` tag in `index.html`) forbids inline scripts and `on*=` event handler attributes, so never add either: attach handlers in `startApp()` in `app.js`. `_headers` sets the remaining security headers on Cloudflare Pages.
 
 **Key Features**:
 - **IP Geolocation**: Auto-selects closest region using ipapi.co

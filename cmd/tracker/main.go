@@ -293,12 +293,7 @@ func writeInventory(output inventoryOutput) error {
 	if output.items == nil {
 		output.items = []tracker.InventoryItem{}
 	}
-	inventoryJSON, err := json.MarshalIndent(output.items, "", "  ")
-	if err != nil {
-		return err
-	}
-
-	if err := ioutil.WriteFile(output.path, inventoryJSON, 0644); err != nil {
+	if err := tracker.SaveInventory(output.path, output.items); err != nil {
 		return err
 	}
 

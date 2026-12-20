@@ -150,6 +150,22 @@ func (t *Tracker) ProductCodes() []string {
 	return codes
 }
 
+// OnlyStores limits the next Track to the given stores, which must be in the
+// store list. The local server uses it to refresh one store.
+func (t *Tracker) OnlyStores(ids ...string) error {
+	known := make(map[string]bool, len(t.stores))
+	for _, s := range t.stores {
+		known[strings.TrimSpace(s)] = true
+	}
+	for _, id := range ids {
+		if !known[id] {
+			return fmt.Errorf("store %q is not in the store list", id)
+		}
+	}
+	t.stores = append([]string(nil), ids...)
+	return nil
+}
+
 // SetReporter sends progress and notices to r instead of stderr.
 func (t *Tracker) SetReporter(r tracker.Reporter) { t.reporter = r }
 

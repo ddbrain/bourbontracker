@@ -5,7 +5,8 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 // Exercise the shipped application script without a browser or third-party packages.
-const script = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+const common = fs.readFileSync(path.join(__dirname, '..', 'common.js'), 'utf8');
+const script = common + '\n' + fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 assert.ok(script.includes('function loadInventory'), 'app.js contains the inventory application');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
@@ -242,8 +243,12 @@ test('store popups render scraped inventory fields as text, not HTML', () => {
     assert.ok(texts.includes('<b>Wake</b> County, NC'));
     assert.ok(texts.includes(payload));
     const links = nodes.filter(node => node.tagName === 'A');
-    assert.equal(links.length, 1, 'the javascript: store URL is not linked');
-    assert.equal(links[0].href, 'https://wakeabc.com/search-our-inventory/');
+    assert.equal(links.length, 1, 'one store page link; scraped store URLs are never linked');
+    assert.equal(links[0].href, 'store.html?state=NC&id=100');
+    assert.equal(app.run(`storePageUrl({ 'bt.state': 'NC', 'bt.storeId': '1 Main St & "x"#<y>' })`),
+        'store.html?state=NC&id=1+Main+St+%26+%22x%22%23%3Cy%3E', 'store IDs are URL-encoded');
+    assert.equal(app.run(`storePageUrl({ 'bt.state': 'XX', 'bt.storeId': '1' })`), null);
+    assert.equal(app.run(`storePageUrl({ 'bt.state': 'VA', 'bt.storeId': '' })`), null);
 });
 
 test('store popups show valid prices and skip bad ones', () => {
@@ -476,8 +481,8 @@ test('list view shows the filtered rows, sorts them, and sets every value as tex
     const stores = app.getElement('list-body').children.map(row => String(row.children[4].children[0].textContent));
     assert.deepEqual(stores, ['#20', '#300', '#1000'], 'store numbers sort numerically');
     const link = app.getElement('list-body').children[0].children[4].children[0];
-    assert.equal(link.href, 'https://www.abc.virginia.gov/stores/20');
-    assert.equal(link.rel, 'noopener noreferrer');
+    assert.equal(link.href, 'store.html?state=VA&id=20');
+    assert.equal(link.target, '_blank');
 
     app.getElement('list-sort').value = '__proto__';
     app.run('sortList()');
