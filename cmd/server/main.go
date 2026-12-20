@@ -1,5 +1,6 @@
-// Command server serves the map and store pages on this computer and
-// refreshes one VA ABC store's inventory on request.
+// Command server serves the map, store and products pages on this computer,
+// refreshes one VA ABC store's inventory on request, and edits products.json
+// from the products page.
 //
 //	go run ./cmd/server            # then open http://localhost:8000
 //
@@ -36,6 +37,8 @@ func main() {
 	products := flag.String("products", "products.json", "VA ABC products file")
 	stores := flag.String("stores", "stores", "VA ABC store list")
 	inventory := flag.String("output-va", "inventory-va.json", "VA inventory file to update (inside -dir to show on the map)")
+	priceLists := flag.String("price-lists", "price-lists", "Folder of VA ABC price lists, for adding products on the products page")
+	rareNames := flag.String("rare-names", "rare-names.txt", "Name rules that flag added products rare")
 	cooldown := flag.Duration("cooldown", time.Minute, "Minimum time between refreshes of the same store")
 	delay := tracker.FixedDelay(tracker.DefaultVADelay)
 	flag.Var(&delay, "va-delay", "Time between VA ABC requests: fixed (2s) or random range (1s-3s)")
@@ -58,6 +61,12 @@ func main() {
 		cooldown:      *cooldown,
 		lastRefresh:   map[string]time.Time{},
 		now:           time.Now,
+		products: &productEditor{
+			productsFile:  *products,
+			priceListsDir: *priceLists,
+			rareNamesFile: *rareNames,
+			today:         func() string { return time.Now().Format("2006-01-02") },
+		},
 	}
 	srv := &http.Server{
 		Addr:              *addr,
@@ -95,6 +104,7 @@ type server struct {
 	delay         tracker.Delay
 	cooldown      time.Duration
 	now           func() time.Time
+	products      *productEditor
 
 	refreshing sync.Mutex // one VA ABC refresh at a time
 
@@ -125,8 +135,8 @@ type storeCache struct {
 // Files the pages load. Nothing else in the folder (such as .git,
 // subscriptions.json or price lists) is served.
 var pageFiles = map[string]bool{
-	"index.html": true, "store.html": true,
-	"app.js": true, "common.js": true, "store.js": true, "config.js": true,
+	"index.html": true, "store.html": true, "products.html": true,
+	"app.js": true, "common.js": true, "store.js": true, "products.js": true, "config.js": true,
 	"products.json": true, "inventory-va.json": true, "inventory-nc.json": true,
 	"zip-centroids.json": true,
 }
@@ -142,6 +152,9 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/va/stores/{id}", s.handleStore)
 	mux.HandleFunc("POST /api/va/stores/{id}/refresh", s.handleRefresh)
 	mux.HandleFunc("GET /api/refresh/progress", s.handleProgress)
+	if s.products != nil {
+		s.products.routes(mux)
+	}
 	mux.HandleFunc("GET /", s.handleFile)
 	return s.guard(mux)
 }
