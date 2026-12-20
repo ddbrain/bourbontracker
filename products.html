@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- Content-Security-Policy: only same-origin scripts (common.js, products.js); inline scripts and
+         event handler attributes are blocked. The page talks only to its own server. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#2c3e50">
+    <title>Products - Cask Watch</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            color: #243746;
+            background: #f4f6f7;
+        }
+        [hidden] { display: none !important; }
+        :focus-visible { outline: 3px solid #236b9b !important; outline-offset: 3px; }
+        #header { background: #2c3e50; color: white; padding: 16px 24px; display: flex; align-items: center; gap: 14px; }
+        #header img { width: 44px; height: 44px; }
+        #header h1 { font-size: 24px; }
+        #header p { color: #d6dee3; font-size: 14px; margin-top: 2px; }
+        #back-link { margin-left: auto; color: white; font-weight: 600; white-space: nowrap; }
+        main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 40px; }
+        #summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .summary-tile { background: white; border: 1px solid #c7d0d6; border-radius: 8px; padding: 12px 14px; }
+        .summary-label { display: block; font-size: 12px; color: #526570; text-transform: uppercase; letter-spacing: 0.04em; }
+        .summary-value { display: block; font-size: 22px; font-weight: 700; margin-top: 4px; }
+        #products-status { min-height: 1.4em; margin-bottom: 12px; color: #174d71; font-size: 15px; }
+        #products-status.status-error { color: #b53b32; font-weight: 600; }
+        #add-section { background: white; border: 1px solid #c7d0d6; border-radius: 8px; margin-bottom: 16px; }
+        #add-section summary { padding: 12px 14px; font-weight: 700; cursor: pointer; }
+        #add-section summary span { font-weight: 400; color: #526570; font-size: 14px; }
+        .add-body { padding: 0 14px 14px; }
+        #add-results { list-style: none; margin-top: 10px; max-height: 360px; overflow-y: auto; }
+        .add-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #e3e8eb; }
+        .add-name { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+        #add-note { color: #526570; font-size: 13px; margin-top: 8px; }
+        .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+        .tools input, .tools select, #add-search {
+            min-height: 42px;
+            padding: 8px 10px;
+            border: 1px solid #82939e;
+            border-radius: 6px;
+            font: inherit;
+            font-size: 15px;
+            background: white;
+        }
+        #filter-search, #add-search { flex: 1 1 240px; width: 100%; }
+        #products-note { color: #526570; font-size: 14px; margin-bottom: 8px; }
+        .table-wrap { background: white; border: 1px solid #c7d0d6; border-radius: 8px; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th { background: #f4f6f7; text-align: left; padding: 10px; border-bottom: 2px solid #c7d0d6; white-space: nowrap; }
+        td { padding: 8px 10px; border-bottom: 1px solid #e3e8eb; vertical-align: middle; }
+        tbody tr:hover { background: #f1f6f9; }
+        .retired-row { color: #7a8a94; background: #fafbfb; }
+        .retired-row .list-product { text-decoration: line-through; }
+        .code-cell { font-variant-numeric: tabular-nums; color: #526570; }
+        .list-number { text-align: right; white-space: nowrap; }
+        .list-product { overflow-wrap: anywhere; font-weight: 600; }
+        .product-code { font-weight: 400; color: #526570; font-size: 12px; margin-top: 2px; text-decoration: none; }
+        .toggle-cell { text-align: center; }
+        .toggle-cell input { width: 20px; height: 20px; accent-color: #6c3483; cursor: pointer; }
+        .row-btn {
+            min-height: 34px;
+            padding: 4px 12px;
+            border-radius: 6px;
+            border: 1px solid #82939e;
+            background: white;
+            color: #243746;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .row-btn.restore { border-color: #1e8449; color: #1e8449; }
+        .row-btn.rare-btn { border-color: #8e44ad; color: #6c3483; }
+        .row-btn:disabled, .toggle-cell input:disabled { opacity: 0.5; cursor: default; }
+        @media (max-width: 760px) {
+            #header { padding: 12px 16px; }
+            main { padding: 14px 12px 30px; }
+            #summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .hide-narrow { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <header id="header">
+        <img src="logo-icon.svg" alt="" width="44" height="44">
+        <div>
+            <h1>Products</h1>
+            <p>The VA ABC bottles the tracker looks for (products.json)</p>
+        </div>
+        <a id="back-link" href="index.html">← Map</a>
+    </header>
+
+    <main>
+        <section id="summary" aria-label="Product summary">
+            <div class="summary-tile"><span class="summary-label">Total</span><span class="summary-value" id="count-total">-</span></div>
+            <div class="summary-tile"><span class="summary-label">Tracked</span><span class="summary-value" id="count-active">-</span></div>
+            <div class="summary-tile"><span class="summary-label">Retired</span><span class="summary-value" id="count-retired">-</span></div>
+            <div class="summary-tile"><span class="summary-label">Rare (tracked)</span><span class="summary-value" id="count-rare">-</span></div>
+        </section>
+
+        <p id="products-status" role="status" aria-live="polite"></p>
+
+        <details id="add-section" hidden>
+            <summary>Add a bottle <span id="add-quarter"></span></summary>
+            <div class="add-body">
+                <input type="search" id="add-search" placeholder="Search the price list by name or code, e.g. tawny" aria-label="Search the price list" autocomplete="off">
+                <ul id="add-results" aria-label="Price-list matches"></ul>
+                <p id="add-note" role="status"></p>
+            </div>
+        </details>
+
+        <div class="tools">
+            <input type="search" id="filter-search" placeholder="Search products by name or code…" aria-label="Search products" autocomplete="off">
+            <select id="filter-status" aria-label="Status">
+                <option value="active">Tracked</option>
+                <option value="retired">Retired</option>
+                <option value="all">All statuses</option>
+            </select>
+            <select id="filter-rare" aria-label="Rare">
+                <option value="all">Rare and not rare</option>
+                <option value="rare">Rare only</option>
+                <option value="not">Not rare</option>
+            </select>
+            <select id="filter-category" aria-label="Category"><option value="all">All Categories</option></select>
+            <select id="filter-size" aria-label="Size"><option value="all">All Sizes</option></select>
+            <select id="filter-sort" aria-label="Sort by">
+                <option value="name">Sort: name</option>
+                <option value="code">Sort: code</option>
+                <option value="price-desc">Sort: price (high to low)</option>
+                <option value="price-asc">Sort: price (low to high)</option>
+            </select>
+        </div>
+
+        <p id="products-note" role="status"></p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Code</th><th scope="col">Product</th><th scope="col">Size</th>
+                        <th scope="col">Category</th><th scope="col" class="list-number">Price</th>
+                        <th scope="col" title="Hard-to-find bottle: highlighted on the map and report">Rare</th>
+                        <th scope="col" title="Never suggest retiring this product, even when it stays out of stock">Keep</th>
+                        <th scope="col">Status</th>
+                    </tr>
+                </thead>
+                <tbody id="products-body"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <script src="common.js"></script>
+    <script src="products.js"></script>
+</body>
+</html>
