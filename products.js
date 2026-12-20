@@ -287,6 +287,7 @@ function startProductsPage() {
     }
     const search = debounceProducts(searchPriceList, 250);
     document.getElementById('add-search').addEventListener('input', event => search(event.target.value));
+    setupSiteNav();
     loadProducts();
 }
 

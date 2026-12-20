@@ -51,6 +51,7 @@ func newTestServer(t *testing.T) (*server, http.Handler) {
 	write("stores", "32\n33\n")
 	write("products.json", `[{"code":"018006","name":"Buffalo Trace Bourbon","price":28.99},{"code":"021538","name":"Stagg"}]`)
 	write("index.html", "<h1>map</h1>")
+	write("site-nav.css", ".site-nav{}")
 	write("logo.svg", "<svg/>")
 	write("subscriptions.json", `{"secret":true}`)
 	os.Mkdir(filepath.Join(dir, ".git"), 0o755)
@@ -106,10 +107,14 @@ func TestServesOnlyPageFiles(t *testing.T) {
 		"/store.html":         404, // allowed name, but missing here
 		"/%2e%2e/etc/passwd":  404,
 		"/sub/logo.svg":       404,
+		"/site-nav.css":       200,
 	} {
 		if rec := do(h, "GET", path, nil); rec.Code != want {
 			t.Errorf("GET %s = %d, want %d", path, rec.Code, want)
 		}
+	}
+	if ct := do(h, "GET", "/site-nav.css", nil).Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/css") {
+		t.Errorf("site-nav.css Content-Type = %q", ct)
 	}
 	rec := do(h, "GET", "/index.html", nil)
 	if rec.Header().Get("Cache-Control") != "no-cache" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
