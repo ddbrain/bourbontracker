@@ -20,6 +20,11 @@ let inventoryRequest = 0;
 let mapUnavailable = false;
 const REGION_STORAGE_KEY = 'bt-region';
 const DETAIL_CONTROLS = ['rare-only', 'category-select', 'price-min', 'price-max'];
+let currentView = 'map'; // 'map' or 'list'
+let listSort = 'product';
+let lastFiltered = []; // what the current filters show, for the list view
+const LIST_LIMIT = 1000; // rows drawn at once; the rest are counted
+const VIEW_STORAGE_KEY = 'bt-view';
 
 // Region centers for distance calculation
 const REGION_CENTERS = {
@@ -691,7 +696,9 @@ function applyFilters() {
         );
     }
 
+    lastFiltered = filtered;
     displayInventory(filtered);
+    renderList();
     updateStats(filtered);
     document.getElementById('empty-results').hidden = filtered.length > 0
         || !document.getElementById('error').hidden;
@@ -725,6 +732,99 @@ function clearProductFilter() {
     closeDropdown();
     updateSelectedProductsDisplay();
     applyFilters();
+}
+
+// Sort functions for the list view; ties fall back to product name, then store.
+const LIST_SORTS = {
+    product: () => 0,
+    'price-desc': (a, b) => (priceOf(b) ?? -1) - (priceOf(a) ?? -1),
+    'price-asc': (a, b) => (priceOf(a) ?? Infinity) - (priceOf(b) ?? Infinity),
+    quantity: (a, b) => (Number(b['bt.quantity']) || 0) - (Number(a['bt.quantity']) || 0),
+    store: (a, b) => compareStores(a, b)
+};
+
+function compareStores(a, b) {
+    return String(a['bt.storeId']).localeCompare(String(b['bt.storeId']), undefined, { numeric: true });
+}
+
+function priceOf(item) {
+    return formatPrice(item['bt.price']) ? item['bt.price'] : null;
+}
+
+function sortedForList(inventory) {
+    const compare = LIST_SORTS[listSort] || LIST_SORTS.product;
+    return [...inventory].sort((a, b) => compare(a, b)
+        || String(a['bt.productName']).localeCompare(String(b['bt.productName']))
+        || compareStores(a, b));
+}
+
+// Draws one table row per product at a store. All values are set as text.
+function renderList() {
+    const body = document.getElementById('list-body');
+    const note = document.getElementById('list-note');
+    if (currentView !== 'list') {
+        body.replaceChildren();
+        return;
+    }
+    const rows = sortedForList(lastFiltered);
+    const shown = rows.slice(0, LIST_LIMIT);
+    body.replaceChildren(...shown.map(item => {
+        const row = document.createElement('tr');
+        const product = createTextElement('td', item['bt.productName'], 'list-product');
+        if (item['bt.rare'] === true) product.appendChild(createTextElement('span', 'Rare', 'rare-tag'));
+        const store = document.createElement('td');
+        const storeLabel = item['bt.state'] === 'NC' && item['bt.county']
+            ? `#${item['bt.storeId']} (${item['bt.county']} Co., NC)`
+            : `#${item['bt.storeId']}`;
+        const storeUrl = safeExternalUrl(item['bt.storeurl']);
+        if (storeUrl) {
+            const link = createTextElement('a', storeLabel);
+            link.href = storeUrl;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            store.appendChild(link);
+        } else {
+            store.textContent = storeLabel;
+        }
+        row.append(
+            product,
+            createTextElement('td', typeof item['bt.size'] === 'string' ? item['bt.size'].slice(0, 20) : ''),
+            createTextElement('td', formatPrice(item['bt.price']) || '', 'list-number'),
+            createTextElement('td', String(Number(item['bt.quantity']) || 0), 'list-number'),
+            store
+        );
+        return row;
+    }));
+    note.textContent = rows.length > LIST_LIMIT
+        ? `Showing the first ${LIST_LIMIT.toLocaleString()} of ${rows.length.toLocaleString()} rows. Narrow the filters to see the rest.`
+        : `${rows.length.toLocaleString()} row${rows.length === 1 ? '' : 's'}`;
+}
+
+function setView(view) {
+    currentView = view === 'list' ? 'list' : 'map';
+    try {
+        localStorage.setItem(VIEW_STORAGE_KEY, currentView);
+    } catch (storageError) {
+        console.log('Could not save view:', storageError.message);
+    }
+    document.getElementById('map').hidden = currentView !== 'map';
+    document.getElementById('list-view').hidden = currentView !== 'list';
+    document.getElementById('view-map-button').setAttribute('aria-pressed', String(currentView === 'map'));
+    document.getElementById('view-list-button').setAttribute('aria-pressed', String(currentView === 'list'));
+    if (infoWindow && currentView === 'list') infoWindow.close();
+    renderList();
+    if (currentView === 'map' && map && markers.length > 0) {
+        // The map was hidden; refit it to the markers now that it has a size.
+        const bounds = new google.maps.LatLngBounds();
+        markers.forEach(marker => bounds.extend(marker.getPosition()));
+        map.fitBounds(bounds);
+    }
+}
+
+function sortList() {
+    const value = document.getElementById('list-sort').value;
+    listSort = Object.hasOwn(LIST_SORTS, value) ? value : 'product';
+    renderList();
 }
 
 function displayInventory(inventory) {
@@ -958,6 +1058,16 @@ function startApp() {
     document.getElementById('clear-products-button').addEventListener('click', clearProductFilter);
     document.getElementById('retry-button').addEventListener('click', retryInventory);
     document.getElementById('reset-filters-button').addEventListener('click', resetFilters);
+    document.getElementById('view-map-button').addEventListener('click', () => setView('map'));
+    document.getElementById('view-list-button').addEventListener('click', () => setView('list'));
+    document.getElementById('list-sort').addEventListener('change', sortList);
+    let savedView = 'map';
+    try {
+        savedView = localStorage.getItem(VIEW_STORAGE_KEY) || 'map';
+    } catch (storageError) {
+        console.log('Could not read saved view:', storageError.message);
+    }
+    setView(savedView);
     loadGoogleMaps();
 }
 

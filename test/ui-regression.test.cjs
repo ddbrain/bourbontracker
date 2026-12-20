@@ -437,3 +437,54 @@ test('category names from inventory are set as text, never parsed as HTML', asyn
     assert.equal(option.value, '<img src=x onerror=alert(1)>');
     assert.equal(option.innerHTML, '');
 });
+
+test('list view shows the filtered rows, sorts them, and sets every value as text', async () => {
+    const item = (id, name, price, quantity, extra = {}) => ({
+        ...inventoryItem('VA', id, id), 'bt.productName': name, 'bt.price': price, 'bt.quantity': quantity,
+        'bt.storeurl': `https://www.abc.virginia.gov/stores/${id}`, ...extra
+    });
+    const app = application(async url => url.includes('products.json')
+        ? { ok: false }
+        : response([
+            item('300', 'Weller 12', 49.99, 2, { 'bt.rare': true }),
+            item('20', '<b>Blanton</b>', 82.99, 7),
+            item('1000', 'Aberlour 12', undefined, 4)
+        ]));
+    await app.run('loadInventory()');
+    assert.equal(app.getElement('list-body').children.length, 0, 'the list is not drawn while the map is shown');
+    app.run("setView('list')");
+    assert.equal(app.getElement('map').hidden, true);
+    assert.equal(app.getElement('list-view').hidden, false);
+    assert.equal(app.getElement('view-list-button').getAttribute('aria-pressed'), 'true');
+    const column = n => app.getElement('list-body').children.map(row => String(row.children[n].textContent));
+    assert.deepEqual(column(0), ['<b>Blanton</b>', 'Aberlour 12', 'Weller 12'].sort((a, b) => a.localeCompare(b)));
+    assert.equal(app.getElement('list-body').children[0].children[0].innerHTML, '', 'names are text, not HTML');
+    assert.equal(String(app.getElement('list-note').textContent), '3 rows');
+
+    for (const [sort, expected] of [
+        ['price-desc', ['$82.99', '$49.99', '']],
+        ['price-asc', ['$49.99', '$82.99', '']],
+        ['quantity', ['7', '4', '2']]
+    ]) {
+        app.getElement('list-sort').value = sort;
+        app.run('sortList()');
+        assert.deepEqual(column(sort === 'quantity' ? 3 : 2), expected, sort);
+    }
+    app.getElement('list-sort').value = 'store';
+    app.run('sortList()');
+    const stores = app.getElement('list-body').children.map(row => String(row.children[4].children[0].textContent));
+    assert.deepEqual(stores, ['#20', '#300', '#1000'], 'store numbers sort numerically');
+    const link = app.getElement('list-body').children[0].children[4].children[0];
+    assert.equal(link.href, 'https://www.abc.virginia.gov/stores/20');
+    assert.equal(link.rel, 'noopener noreferrer');
+
+    app.getElement('list-sort').value = '__proto__';
+    app.run('sortList()');
+    assert.equal(app.run('listSort'), 'product', 'unknown sort values fall back');
+
+    app.getElement('rare-only').checked = true;
+    app.run('filterByDetails()');
+    assert.deepEqual(column(0), ['Weller 12'], 'the list follows the filters');
+    const rareTag = app.getElement('list-body').children[0].children[0].children[0];
+    assert.equal(String(rareTag.textContent), 'Rare');
+});

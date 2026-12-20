@@ -484,6 +484,62 @@
             cursor: pointer;
             white-space: nowrap;
         }
+        #view-toggle {
+            display: flex;
+            padding: 8px var(--page-padding, 24px);
+            background: #f4f6f7;
+            border-bottom: 1px solid #c7d0d6;
+            flex-shrink: 0;
+        }
+        .view-btn {
+            min-height: 40px;
+            padding: 8px 20px;
+            border: 1px solid #82939e;
+            background: white;
+            color: #243746;
+            font: inherit;
+            font-size: 15px;
+            cursor: pointer;
+        }
+        .view-btn:first-child { border-radius: 6px 0 0 6px; }
+        .view-btn:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+        .view-btn[aria-pressed="true"] { background: #236b9b; border-color: #236b9b; color: white; font-weight: 600; }
+        #list-view {
+            position: absolute;
+            inset: 0;
+            overflow: auto;
+            background: white;
+            padding: 12px var(--page-padding, 24px) 24px;
+        }
+        .list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+        .list-toolbar label { font-weight: 600; font-size: 13px; color: #2c3e50; }
+        #list-sort { min-height: 40px; padding: 6px 10px; border: 1px solid #82939e; border-radius: 6px; font: inherit; font-size: 15px; }
+        #list-note { color: #465b69; font-size: 14px; }
+        #list-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        #list-table th {
+            position: sticky;
+            top: -12px;
+            background: #f4f6f7;
+            text-align: left;
+            padding: 8px 10px;
+            border-bottom: 2px solid #c7d0d6;
+            color: #2c3e50;
+        }
+        #list-table td { padding: 8px 10px; border-bottom: 1px solid #e3e8eb; vertical-align: top; }
+        #list-table tbody tr:hover { background: #f1f6f9; }
+        #list-table .list-number { text-align: right; white-space: nowrap; }
+        #list-table a { color: #174d71; font-weight: 600; }
+        .list-product { overflow-wrap: anywhere; }
+        .rare-tag {
+            margin-left: 8px;
+            padding: 1px 6px;
+            border-radius: 4px;
+            background: #8e44ad;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
         .rare-toggle input { width: 20px; height: 20px; accent-color: #6c3483; }
         #product-filter { flex: 1 1 300px; }
         .product-chip > span { overflow-wrap: anywhere; min-width: 0; }
@@ -643,8 +699,32 @@
         </div>
     </section>
 
-    <main id="map-container" aria-label="Inventory map" tabindex="-1">
+    <div id="view-toggle" role="group" aria-label="View">
+        <button class="view-btn" id="view-map-button" aria-pressed="true">Map</button>
+        <button class="view-btn" id="view-list-button" aria-pressed="false">List</button>
+    </div>
+
+    <main id="map-container" aria-label="Inventory map and list" tabindex="-1">
         <div id="map"></div>
+        <section id="list-view" aria-label="Inventory list" hidden>
+            <div class="list-toolbar">
+                <label for="list-sort">Sort by:</label>
+                <select name="sort" id="list-sort">
+                    <option value="product">Product</option>
+                    <option value="price-desc">Price (high to low)</option>
+                    <option value="price-asc">Price (low to high)</option>
+                    <option value="quantity">Quantity</option>
+                    <option value="store">Store number</option>
+                </select>
+                <span id="list-note" role="status"></span>
+            </div>
+            <table id="list-table">
+                <thead>
+                    <tr><th scope="col">Product</th><th scope="col">Size</th><th scope="col" class="list-number">Price</th><th scope="col" class="list-number">Qty</th><th scope="col">Store</th></tr>
+                </thead>
+                <tbody id="list-body"></tbody>
+            </table>
+        </section>
         <div id="loading" class="map-message" role="status">Loading inventory…</div>
         <div id="error" class="map-message" role="alert" hidden>
             <p id="error-message"></p>
