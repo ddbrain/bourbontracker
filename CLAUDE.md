@@ -94,6 +94,8 @@ go run ./cmd/server                 # -va-delay 1s-3s, -cooldown 2m, -addr 127.0
 
 `cmd/server` (stdlib only) serves an allowlist of page files (`pageFiles` plus root svg/png/ico) with `Cache-Control: no-cache`, and refreshes one VA store on `POST /api/va/stores/{id}/refresh` (progress for the page's overlay at `GET /api/refresh/progress`) (each click contacts VA ABC: one request per product batch). Keep its protections: loopback-only `-addr`, loopback `Host` check (DNS rebinding), POSTs need the page's own `Origin` and `Content-Type: application/json` (CSRF), one refresh at a time, per-store cooldown, failed refreshes leave `inventory-va.json` unchanged (`tracker.SaveInventory` is atomic). `python3 -m http.server` still works for the map but has no refresh.
 
+The products page (`products.html` + `products.js`) edits products.json through `cmd/server/products.go`: `GET /api/products`, `PATCH /api/products/{code}` (rare/keep/retired only; never delete), `GET /api/pricelist?q=`, `POST /api/products` (adds from the newest price list; rare-names rules apply). Edits are serialized, saved with `SaveProducts`, and keep `products.json.bak`. Request bodies are strict, size-capped JSON.
+
 ### CI
 
 CI runs the Go tests (`go test -race ./...`) and the UI tests (`node --test 'test/**/*.test.cjs'`) on pushes and PRs to `main`. Check results with:
@@ -162,7 +164,7 @@ pkg/
 
 ### Frontend (JavaScript/HTML)
 
-**Structure**: `index.html` holds the markup and CSS; map logic lives in `app.js`, helpers shared with the store page in `common.js` (loaded first). `store.html` + `store.js` are the store page (`store.html?state=VA&id=32`), with a stricter CSP (same-origin scripts and connections only). The page's Content-Security-Policy (a `<meta>` tag in `index.html`) forbids inline scripts and `on*=` event handler attributes, so never add either: attach handlers in `startApp()` in `app.js`. `_headers` sets the remaining security headers on Cloudflare Pages.
+**Structure**: `index.html` holds the markup and CSS; map logic lives in `app.js`, helpers shared with the store page in `common.js` (loaded first). `products.html` + `products.js` the products page, `store.html` + `store.js` the store page (`store.html?state=VA&id=32`), with a stricter CSP (same-origin scripts and connections only). The page's Content-Security-Policy (a `<meta>` tag in `index.html`) forbids inline scripts and `on*=` event handler attributes, so never add either: attach handlers in `startApp()` in `app.js`. `_headers` sets the remaining security headers on Cloudflare Pages.
 
 **Key Features**:
 - **IP Geolocation**: Auto-selects closest region using ipapi.co
