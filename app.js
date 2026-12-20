@@ -908,6 +908,16 @@ function renderList() {
         : `${rows.length.toLocaleString()} row${rows.length === 1 ? '' : 's'}`;
 }
 
+// The view named in a page address's ?view= parameter, or null.
+function viewFromQuery(search) {
+    try {
+        const view = new URLSearchParams(String(search || '')).get('view');
+        return view === 'map' || view === 'list' ? view : null;
+    } catch (error) {
+        return null;
+    }
+}
+
 function setView(view, remember = true) {
     currentView = view === 'list' || document.getElementById('view-map-button').disabled ? 'list' : 'map';
     if (remember) {
@@ -921,6 +931,11 @@ function setView(view, remember = true) {
     document.getElementById('list-view').hidden = currentView !== 'list';
     document.getElementById('view-map-button').setAttribute('aria-pressed', String(currentView === 'map'));
     document.getElementById('view-list-button').setAttribute('aria-pressed', String(currentView === 'list'));
+    for (const view of ['map', 'list']) {
+        const link = document.getElementById(`nav-${view}`);
+        if (view === currentView) link?.setAttribute('aria-current', 'page');
+        else link?.removeAttribute?.('aria-current');
+    }
     if (infoWindow && currentView === 'list') infoWindow.close();
     renderList();
     if (currentView === 'map' && map && markers.length > 0) {
@@ -1165,13 +1180,28 @@ function startApp() {
     document.getElementById('list-sort').addEventListener('change', sortList);
     document.getElementById('zip-input').addEventListener('input', debounce(filterByLocation, 300));
     document.getElementById('radius-select').addEventListener('change', filterByLocation);
+    // The header's Map and List links switch views in place on this page.
+    for (const view of ['map', 'list']) {
+        document.getElementById(`nav-${view}`)?.addEventListener('click', event => {
+            event.preventDefault();
+            setView(view);
+            try {
+                history.replaceState(null, '', `?view=${view}`);
+            } catch (historyError) {
+                console.log('Could not update address:', historyError.message);
+            }
+        });
+    }
+    setupSiteNav();
+    // A ?view=map or ?view=list link (from the other pages) wins over the saved view.
+    const linkedView = viewFromQuery(window.location.search);
     let savedView = 'map';
     try {
         savedView = localStorage.getItem(VIEW_STORAGE_KEY) || 'map';
     } catch (storageError) {
         console.log('Could not read saved view:', storageError.message);
     }
-    setView(savedView);
+    setView(linkedView || savedView, linkedView !== null);
     loadGoogleMaps();
 }
 

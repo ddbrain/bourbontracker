@@ -603,3 +603,19 @@ test('size filter lists sizes smallest first and filters by exact size', async (
     assert.equal(select.value, 'all');
     assert.equal(app.run('markers.length'), 7);
 });
+
+test('?view= links pick the map or list, and the header marks the current view', () => {
+    const app = application(async () => response([]));
+    assert.equal(app.run("viewFromQuery('?view=list')"), 'list');
+    assert.equal(app.run("viewFromQuery('?view=map')"), 'map');
+    for (const bad of ['', '?view=LIST', '?view=<b>', '?other=list', '?view=list&view=map']) {
+        const expected = bad === '?view=list&view=map' ? 'list' : null;
+        assert.equal(app.run(`viewFromQuery(${JSON.stringify(bad)})`), expected, bad);
+    }
+    app.run("setView('list', false)");
+    assert.equal(app.getElement('nav-list').getAttribute('aria-current'), 'page');
+    assert.equal(app.getElement('nav-map').getAttribute('aria-current'), null);
+    app.run("setView('map', false)");
+    assert.equal(app.getElement('nav-map').getAttribute('aria-current'), 'page');
+    assert.equal(app.getElement('nav-list').getAttribute('aria-current'), null);
+});

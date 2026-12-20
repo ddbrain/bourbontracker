@@ -138,7 +138,7 @@ var pageFiles = map[string]bool{
 	"index.html": true, "store.html": true, "products.html": true,
 	"app.js": true, "common.js": true, "store.js": true, "products.js": true, "config.js": true,
 	"products.json": true, "inventory-va.json": true, "inventory-nc.json": true,
-	"zip-centroids.json": true,
+	"zip-centroids.json": true, "site-nav.css": true,
 }
 
 var (

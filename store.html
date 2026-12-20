@@ -9,6 +9,7 @@
     <meta name="theme-color" content="#2c3e50">
     <title>Store - Cask Watch</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="site-nav.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -29,7 +30,6 @@
         #header img { width: 44px; height: 44px; }
         #header h1 { font-size: 24px; }
         #header p { color: #d6dee3; font-size: 14px; margin-top: 2px; }
-        #back-link { margin-left: auto; color: white; font-weight: 600; white-space: nowrap; }
         main { max-width: 1100px; margin: 0 auto; padding: 20px 24px 40px; }
         #store-summary {
             display: grid;
@@ -175,7 +175,14 @@
             <h1 id="store-title">Store</h1>
             <p id="store-subtitle"></p>
         </div>
-        <a id="back-link" href="index.html">← Map</a>
+        <nav class="site-nav" aria-label="Site">
+            <button type="button" id="nav-toggle" aria-expanded="false" aria-controls="site-nav-menu" aria-label="Menu"><span></span><span></span><span></span></button>
+            <ul id="site-nav-menu">
+                <li><a id="nav-map" href="index.html?view=map" data-view="map">Map</a></li>
+                <li><a id="nav-list" href="index.html?view=list" data-view="list">List</a></li>
+                <li><a id="nav-products" href="products.html">Products</a></li>
+            </ul>
+        </nav>
     </header>
 
     <main id="store-page">

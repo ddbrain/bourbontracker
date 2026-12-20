@@ -327,6 +327,7 @@ function renderLinks(first) {
 }
 
 function startStorePage() {
+    setupSiteNav();
     if (!readStoreParams(window.location.search)) {
         document.getElementById('store-title').textContent = 'Store not found';
         setStatus('This store link is not valid. Go back to the map and choose a store.', true);
