@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -416,5 +417,23 @@ func TestTrackReportsProgressAndNotices(t *testing.T) {
 	notices := strings.Join(rec.notices, "\n")
 	if !strings.Contains(notices, "store 325 does not exist") || !strings.Contains(notices, "Got HTTP 503 for store 3") {
 		t.Fatalf("notices not sent to the reporter: %q", notices)
+	}
+}
+
+func TestOnlyStores(t *testing.T) {
+	dir := t.TempDir()
+	stores := filepath.Join(dir, "stores")
+	products := filepath.Join(dir, "products.json")
+	os.WriteFile(stores, []byte("32\n33\n"), 0o644)
+	os.WriteFile(products, []byte(`[{"code":"018006","name":"Buffalo Trace"}]`), 0o644)
+	tr, err := New(stores, products)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.OnlyStores("34"); err == nil {
+		t.Fatal("unknown store accepted")
+	}
+	if err := tr.OnlyStores("33"); err != nil || tr.StoreCount() != 1 {
+		t.Fatalf("err %v, %d stores", err, tr.StoreCount())
 	}
 }
