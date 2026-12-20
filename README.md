@@ -190,9 +190,10 @@ go run ./cmd/generate-store-list   # probes VA ABC store numbers 0-499 (~500 req
 ./tracker -fetch=false -report -report-category scotch
 ./tracker -fetch=false -report -report-size 750ml
 
-# Slow down requests: minimum time between request starts
-# (defaults 500ms for VA, 400ms for Wake; 100ms minimum)
-./tracker -va-delay 1s -wake -wake-delay 750ms
+# Time between request starts (default 1s for both; 100ms minimum, 10m maximum).
+# A range picks a random gap before each request, e.g. 1.37s, 2.81s...
+./tracker -va-delay 2s
+./tracker -va-delay 1s-3s -wake -wake-delay 1s-3s
 
 # VA ABC product codes per request (default and maximum 200).
 # Each store takes one request per batch; lower it if VA ABC rejects long requests.
@@ -230,7 +231,7 @@ go run ./cmd/generate-store-list   # probes VA ABC store numbers 0-499 (~500 req
 - **Total Items**: 48,850+ tracked across both states
 - **Fresh Deployment**: ~36 minutes (full scan of all products)
 - **Scheduled Runs**: ~3-5 minutes (with smart caching)
-- **Rate Limiting**: 3 searches in flight sharing one pacer; at least 400ms between request starts by default (`-wake-delay`)
+- **Rate Limiting**: 3 searches in flight sharing one pacer; 1s between request starts by default, fixed or a random range (`-wake-delay`)
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for details on adding new states/counties.
 
