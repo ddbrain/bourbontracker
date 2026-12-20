@@ -190,6 +190,11 @@ go run ./cmd/generate-store-list   # probes VA ABC store numbers 0-499 (~500 req
 ./tracker -fetch=false -report -report-category scotch
 ./tracker -fetch=false -report -report-size 750ml
 
+# Progress: on a terminal, a live panel shows the current store out of the
+# total, a progress bar, bottles found, retries and time left. Piped or under
+# cron it prints a line every 10% instead. Turn both off with:
+./tracker -progress=false
+
 # Time between request starts (default 1s for both; 100ms minimum, 10m maximum).
 # A range picks a random gap before each request, e.g. 1.37s, 2.81s...
 ./tracker -va-delay 2s

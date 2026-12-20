@@ -53,6 +53,9 @@ go build -o tracker ./cmd/tracker
 ./tracker -fetch=false -report -report-rare
 ./tracker -fetch=false -report -report-category scotch -report-size 750ml
 
+# Live progress panel on a terminal (line every 10% when piped); turn off with
+./tracker -progress=false
+
 # Override request delays (default 1s): fixed, or a random range per request
 ./tracker -va-delay 2s
 ./tracker -va-delay 1s-3s -wake -wake-delay 1s-3s
@@ -121,6 +124,7 @@ type Tracker interface {
 ```
 pkg/
 ├── tracker/tracker.go          # Common interface + InventoryItem struct
+├── tracker/progress.go         # Progress/Reporter: trackers report progress and notices
 ├── report/report.go            # Text report for -report (grouped by product name + size)
 ├── va/abc/tracker.go           # VA ABC REST API implementation
 └── nc/wake/tracker.go          # Wake County HTML scraping implementation
@@ -150,6 +154,8 @@ pkg/
    - Parses HTML with goquery: `<div class="wake-product">`
    - Coordinates must be manually geocoded (see `pkg/nc/wake/geocoding.go`)
    - Product IDs prefixed with `wake-` to avoid conflicts
+
+4. **CLI progress** (`cmd/tracker/dashboard.go`): trackers send progress and notices to a `tracker.Reporter` (`SetReporter`) instead of printing. On a terminal the dashboard redraws a fixed panel in place with stdlib ANSI sequences (no TUI dependency); otherwise `lineReporter` prints every 10%. Text shown in the panel must be sanitized (notices can echo upstream data).
 
 ### Frontend (JavaScript/HTML)
 
