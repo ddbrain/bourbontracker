@@ -30,6 +30,7 @@ class Element {
     getAttribute(name) { return this.attributes.get(name) ?? null; }
     removeAttribute(name) { this.attributes.delete(name); }
     addEventListener(type, handler) { this.listeners[type] = handler; }
+    focus() { this.focused = true; }
 }
 
 function storePage(search, routes) {
@@ -43,12 +44,12 @@ function storePage(search, routes) {
         requests.push({ url, options });
         const route = routes[url];
         if (!route) return { ok: false, status: 404, json: async () => { throw new Error('not json'); } };
-        const [status, body] = typeof route === 'function' ? route(options) : route;
+        const [status, body] = await (typeof route === 'function' ? route(options) : route);
         return { ok: status >= 200 && status < 300, status, json: async () => body };
     };
     const context = vm.createContext({
         console: { log() {}, error() {}, warn() {} },
-        URLSearchParams, URL, Intl, fetch,
+        URLSearchParams, URL, Intl, fetch, setInterval, clearInterval, setTimeout, clearTimeout,
         window: { location: { search } },
         document: { getElementById: el, createElement: tag => new Element(tag), addEventListener() {}, title: '' }
     });
@@ -175,4 +176,74 @@ test('store.html has no inline scripts or event handler attributes', () => {
     assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
     assert.match(html, /script-src 'self';/);
     assert.match(html, /connect-src 'self';/);
+});
+
+test('the refresh overlay shows request progress, then the result', async () => {
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    let progress = { active: true, store: '32', phase: 'requesting', requests: 4, total: 10, retries: 1, started: new Date(Date.now() - 7000).toISOString() };
+    const page = storePage('?state=VA&id=32', {
+        '/api/status': [200, { refresh: true, requestsPerStore: 10, delay: '1s-3s', delayAverageMs: 2000 }],
+        '/api/va/stores/32': [200, { items: [item('32', '016850', "Blanton's", 2)] }],
+        '/api/refresh/progress': () => [200, progress],
+        '/api/va/stores/32/refresh': () => pending
+    });
+    page.run('readStoreParams(window.location.search)');
+    await page.run('loadStore()');
+    const refreshing = page.run('refreshStore()');
+    const overlay = page.el('refresh-overlay');
+    assert.equal(overlay.hidden, false);
+    assert.equal(String(page.el('overlay-title').textContent), 'Refreshing Store #32');
+    assert.equal(String(page.el('overlay-step').textContent), 'Connecting to VA ABC…');
+    assert.equal(page.el('refresh-button').disabled, true);
+
+    await page.run('pollRefreshProgress()');
+    assert.equal(String(page.el('overlay-step').textContent), 'Sending request 4 of 10 to VA ABC');
+    assert.equal(page.el('overlay-bar').getAttribute('aria-valuenow'), '33');
+    assert.equal(page.el('overlay-fill').style.width, '33%');
+    assert.match(String(page.el('overlay-time').textContent), /^\d+ s elapsed · about 13 s left$/);
+    assert.match(String(page.el('overlay-note').textContent), /retrying with a longer wait \(1 retry so far\)/);
+
+    progress = { ...progress, store: '99', requests: 9 };
+    assert.equal(await page.run('pollRefreshProgress()'), null, "another store's progress is ignored");
+    assert.equal(String(page.el('overlay-step').textContent), 'Sending request 4 of 10 to VA ABC');
+
+    progress = { ...progress, store: '32', phase: 'saving' };
+    await page.run('pollRefreshProgress()');
+    assert.equal(String(page.el('overlay-step').textContent), 'Saving to inventory-va.json…');
+    assert.equal(String(page.el('overlay-time').textContent).includes('left'), false);
+
+    finish([200, { items: [item('32', '000004', 'Fresh Bottle', 3)] }]);
+    await refreshing;
+    assert.equal(overlay.className, 'overlay-done');
+    assert.equal(String(page.el('overlay-icon').textContent), '✓');
+    assert.equal(String(page.el('overlay-title').textContent), 'Store #32 updated');
+    assert.equal(String(page.el('overlay-step').textContent), '1 product in stock');
+    assert.match(String(page.el('overlay-time').textContent), /^Finished in \d+ s$/);
+    assert.equal(page.el('overlay-close').hidden, true, 'success closes by itself');
+    page.run('hideOverlay()');
+    assert.equal(overlay.hidden, true);
+    assert.equal(page.run('overlayTimers.length'), 0, 'no timers keep running');
+});
+
+test('a failed refresh keeps the overlay open with the error until Close', async () => {
+    const page = storePage('?state=VA&id=32', {
+        '/api/status': status,
+        '/api/va/stores/32': [200, { items: [] }],
+        '/api/va/stores/32/refresh': [502, { error: '<b>VA ABC</b> did not answer' }]
+    });
+    page.run('readStoreParams(window.location.search)');
+    await page.run('loadStore()');
+    await page.run('refreshStore()');
+    assert.equal(page.el('refresh-overlay').hidden, false);
+    assert.equal(page.el('refresh-overlay').className, 'overlay-failed');
+    assert.equal(String(page.el('overlay-title').textContent), 'Refresh failed');
+    assert.equal(String(page.el('overlay-step').textContent), '<b>VA ABC</b> did not answer');
+    assert.match(String(page.el('overlay-time').textContent), /^Stopped after \d+ s$/);
+    assert.equal(String(page.el('overlay-note').textContent), 'The saved inventory was not changed.');
+    assert.equal(page.el('overlay-close').hidden, false);
+    assert.equal(page.el('overlay-close').focused, true);
+    assert.equal(page.run('overlayTimers.length'), 0);
+    page.run('hideOverlay()');
+    assert.equal(page.el('refresh-overlay').hidden, true);
 });
