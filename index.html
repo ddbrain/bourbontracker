@@ -290,7 +290,7 @@
             background: #c9deeb;
         }
 
-        #region-select, #listing-select {
+        #region-select, #listing-select, #category-select {
             width: 100%;
             min-width: 0;
             min-height: 46px;
@@ -311,11 +311,11 @@
             background-size: 10px 6px;
         }
 
-        #region-select:hover, #listing-select:hover {
+        #region-select:hover, #listing-select:hover, #category-select:hover {
             border-color: #3498db;
         }
 
-        #region-select:focus, #listing-select:focus {
+        #region-select:focus, #listing-select:focus, #category-select:focus {
             outline: none;
             border-color: #3498db;
         }
@@ -452,6 +452,39 @@
         #error { border-color: #b53b32; }
         [hidden] { display: none !important; }
         #listing-filter { flex-basis: 170px; }
+        #detail-filters { display: flex; flex-wrap: wrap; gap: inherit; align-items: flex-start; max-width: 100%; }
+        #category-filter { flex: 0 1 200px; }
+        #price-filter { flex: 0 0 auto; border: 0; margin: 0; padding: 0; min-width: 0; }
+        #price-filter legend {
+            padding: 0 0 6px;
+            font-weight: 600;
+            color: #2c3e50;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        #rare-filter { flex: 0 0 auto; padding-top: 24px; }
+        .price-range { display: flex; align-items: center; gap: 6px; color: #465b69; }
+        .price-range input {
+            width: 90px;
+            min-height: 46px;
+            padding: 10px;
+            border: 1px solid #82939e;
+            border-radius: 6px;
+            font: inherit;
+            font-size: 16px;
+            color: #243746;
+        }
+        .price-range input:hover, .price-range input:focus { border-color: #3498db; outline: none; }
+        .price-range input[aria-invalid="true"] { border-color: #b53b32; }
+        .rare-toggle {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 46px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .rare-toggle input { width: 20px; height: 20px; accent-color: #6c3483; }
         #product-filter { flex: 1 1 300px; }
         .product-chip > span { overflow-wrap: anywhere; min-width: 0; }
         #product-search::placeholder { color: #5d6e79; opacity: 1; }
@@ -502,6 +535,9 @@
             #filters { padding: 14px 16px; }
             .filter-group { flex: 1 1 270px; }
             #listing-filter { flex: 1 1 170px; }
+            #detail-filters { width: 100%; }
+            #category-filter { flex: 1 1 200px; }
+            #rare-filter { padding-top: 0; }
             #product-filter { flex: 1 1 100%; }
             .filter-btn { flex: 1; }
             #product-dropdown { max-height: min(360px, 45dvh); }
@@ -573,6 +609,26 @@
             </select>
         </div>
 
+        <div id="detail-filters">
+            <div class="filter-group" id="category-filter">
+                <label for="category-select">Category:</label>
+                <select name="category" id="category-select">
+                    <option value="all">All Categories</option>
+                </select>
+            </div>
+            <fieldset class="filter-group" id="price-filter">
+                <legend>Price ($):</legend>
+                <div class="price-range">
+                    <input type="number" name="price-min" id="price-min" min="0" max="100000" step="any" inputmode="decimal" placeholder="Min" aria-label="Minimum price in dollars">
+                    <span aria-hidden="true">to</span>
+                    <input type="number" name="price-max" id="price-max" min="0" max="100000" step="any" inputmode="decimal" placeholder="Max" aria-label="Maximum price in dollars">
+                </div>
+            </fieldset>
+            <div class="filter-group" id="rare-filter">
+                <label class="rare-toggle"><input type="checkbox" name="rare" id="rare-only"> Rare only</label>
+            </div>
+        </div>
+
         <div class="filter-group" id="product-filter">
             <label for="product-search">Products:</label>
             <div id="product-filter-container">
@@ -595,7 +651,7 @@
             <button class="filter-btn filter-btn-select" id="retry-button">Try again</button>
         </div>
         <div id="empty-results" class="map-message" role="status" hidden>
-            <p>No inventory matches these filters. Try another listing type or clear your product selection.</p>
+            <p>No inventory matches these filters. Try a wider price range, another category or listing type, or clear your product selection.</p>
             <button class="filter-btn filter-btn-clear" id="reset-filters-button">Reset filters</button>
         </div>
     </main>

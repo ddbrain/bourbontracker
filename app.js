@@ -10,10 +10,16 @@ let allProducts = Object.create(null); // productId -> product info
 let selectedProducts = new Set();
 let selectedRegion = 'all';
 let selectedListing = 'all';
+// Detail filters (VA only: NC items have no price, category or rare flag).
+let rareOnly = false;
+let selectedCategory = 'all';
+let priceMin = null; // dollars, or null for no limit
+let priceMax = null;
 let regionInitialized = false;
 let inventoryRequest = 0;
 let mapUnavailable = false;
 const REGION_STORAGE_KEY = 'bt-region';
+const DETAIL_CONTROLS = ['rare-only', 'category-select', 'price-min', 'price-max'];
 
 // Region centers for distance calculation
 const REGION_CENTERS = {
@@ -186,6 +192,7 @@ async function loadInventory() {
     const request = ++inventoryRequest;
     let loaded = false;
     document.getElementById('listing-select').disabled = true;
+    DETAIL_CONTROLS.forEach(id => { document.getElementById(id).disabled = true; });
     document.getElementById('selected-products').hidden = true;
     document.getElementById('loading').style.display = 'block';
     document.getElementById('error').hidden = !mapUnavailable;
@@ -250,6 +257,7 @@ async function loadInventory() {
             inventory = applyProductCatalog(inventory, catalog);
         }
         allInventory = inventory;
+        populateCategorySelector(inventory);
         populateProductSelector(inventory);
         // Keep only selections that exist in the newly loaded region.
         selectedProducts = new Set([...selectedProducts].filter(id => allProducts[id]));
@@ -265,6 +273,7 @@ async function loadInventory() {
             document.getElementById('loading').style.display = 'none';
             document.getElementById('product-search').disabled = !loaded;
             document.getElementById('listing-select').disabled = !loaded;
+            DETAIL_CONTROLS.forEach(id => { document.getElementById(id).disabled = !loaded; });
             document.getElementById('selected-products').hidden = !loaded;
             document.querySelectorAll('.filter-buttons button').forEach(button => button.disabled = !loaded);
         }
@@ -279,6 +288,7 @@ function retryInventory() {
 function resetFilters() {
     selectedListing = 'all';
     document.getElementById('listing-select').value = 'all';
+    clearDetailFilters();
     updateProductList();
     clearProductFilter();
 }
@@ -353,6 +363,10 @@ function updateProductList() {
         filtered = filtered.filter(item =>
             item['bt.listingType'] === selectedListing
         );
+    }
+
+    if (selectedRegion !== 'NC' && detailFiltersActive()) {
+        filtered = filtered.filter(matchesDetailFilters);
     }
 
     // Calculate products from filtered inventory
@@ -554,6 +568,8 @@ function updateListingVisibility(region) {
         return;
     }
     listingFilter.hidden = region !== 'NC';
+    const detailFilters = document.getElementById('detail-filters');
+    if (detailFilters) detailFilters.hidden = region === 'NC';
 }
 
 function filterByListing() {
@@ -561,6 +577,89 @@ function filterByListing() {
     selectedListing = select.value;
     updateProductList(); // Update available products based on listing type
     applyFilters();
+}
+
+// Parses a price box: a finite number from 0 to 100000, else null (no limit).
+function parsePriceInput(value) {
+    const text = String(value ?? '').trim();
+    if (!text) return null;
+    const number = Number(text);
+    return Number.isFinite(number) && number >= 0 && number <= 100000 ? number : null;
+}
+
+function detailFiltersActive() {
+    return rareOnly || selectedCategory !== 'all' || priceMin !== null || priceMax !== null;
+}
+
+// True when an item passes the rare, category and price filters. Items
+// without a price are hidden while either price limit is set.
+function matchesDetailFilters(item) {
+    if (rareOnly && item['bt.rare'] !== true) return false;
+    if (selectedCategory !== 'all' && item['bt.category'] !== selectedCategory) return false;
+    if (priceMin !== null || priceMax !== null) {
+        const price = item['bt.price'];
+        if (!formatPrice(price)) return false;
+        if (priceMin !== null && price < priceMin) return false;
+        if (priceMax !== null && price > priceMax) return false;
+    }
+    return true;
+}
+
+// Title-cases a price-list heading for display: "AMERICAN WHISKEY" -> "American Whiskey".
+function categoryLabel(category) {
+    return category.toLowerCase().replace(/\b[a-z]/g, letter => letter.toUpperCase());
+}
+
+// Fills the category menu from the loaded inventory, keeping the current
+// choice when it still exists.
+function populateCategorySelector(inventory) {
+    const select = document.getElementById('category-select');
+    const categories = new Set();
+    for (const item of inventory) {
+        const category = item?.['bt.category'];
+        if (typeof category === 'string' && category && categories.size < 100) categories.add(category);
+    }
+    if (!categories.has(selectedCategory)) selectedCategory = 'all';
+    const all = document.createElement('option');
+    all.value = 'all';
+    all.textContent = 'All Categories';
+    const options = [...categories].sort().map(category => {
+        const option = document.createElement('option');
+        option.value = category;
+        option.textContent = categoryLabel(category);
+        return option;
+    });
+    select.replaceChildren(all, ...options);
+    select.value = selectedCategory;
+}
+
+function filterByDetails() {
+    rareOnly = document.getElementById('rare-only').checked === true;
+    selectedCategory = document.getElementById('category-select').value || 'all';
+    const minInput = document.getElementById('price-min');
+    const maxInput = document.getElementById('price-max');
+    priceMin = parsePriceInput(minInput.value);
+    priceMax = parsePriceInput(maxInput.value);
+    for (const input of [minInput, maxInput]) {
+        const invalid = String(input.value ?? '').trim() !== '' && parsePriceInput(input.value) === null;
+        input.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+    }
+    updateProductList();
+    applyFilters();
+}
+
+function clearDetailFilters() {
+    rareOnly = false;
+    selectedCategory = 'all';
+    priceMin = null;
+    priceMax = null;
+    document.getElementById('rare-only').checked = false;
+    document.getElementById('category-select').value = 'all';
+    for (const id of ['price-min', 'price-max']) {
+        const input = document.getElementById(id);
+        input.value = '';
+        input.setAttribute('aria-invalid', 'false');
+    }
 }
 
 function applyFilters() {
@@ -578,6 +677,11 @@ function applyFilters() {
         filtered = filtered.filter(item =>
             item['bt.listingType'] === selectedListing
         );
+    }
+
+    // Filter by rare flag, category and price
+    if (selectedRegion !== 'NC' && detailFiltersActive()) {
+        filtered = filtered.filter(matchesDetailFilters);
     }
 
     // Filter by product
@@ -845,6 +949,11 @@ function loadGoogleMaps() {
 function startApp() {
     document.getElementById('region-select').addEventListener('change', filterByRegion);
     document.getElementById('listing-select').addEventListener('change', filterByListing);
+    document.getElementById('rare-only').addEventListener('change', filterByDetails);
+    document.getElementById('category-select').addEventListener('change', filterByDetails);
+    document.getElementById('price-min').addEventListener('input', filterByDetails);
+    document.getElementById('price-max').addEventListener('input', filterByDetails);
+    updateListingVisibility(selectedRegion);
     document.getElementById('select-products-button').addEventListener('click', selectAllProducts);
     document.getElementById('clear-products-button').addEventListener('click', clearProductFilter);
     document.getElementById('retry-button').addEventListener('click', retryInventory);

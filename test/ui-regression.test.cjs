@@ -364,3 +364,76 @@ test('inventory files are revalidated instead of read from the browser cache', a
         assert.equal(call.cache, 'no-cache', `${call.url} may be served from the cache`);
     }
 });
+
+test('rare, category and price filters narrow VA markers and the product list', async () => {
+    const item = (id, price, category, rare) => ({
+        ...inventoryItem('VA', id, id), 'bt.price': price, 'bt.category': category, 'bt.rare': rare,
+        'geo.location': { lat: 37 + Number(id[0]) / 10, lon: -78.6 }
+    });
+    const app = application(async url => url.includes('products.json')
+        ? { ok: false }
+        : response([
+            item('111111', 82.99, 'AMERICAN WHISKEY', true),
+            item('222222', 149.99, 'SCOTCH WHISKY', false),
+            item('333333', 249.99, 'AMERICAN WHISKEY', true),
+            { ...inventoryItem('VA', '444444', '444444'), 'bt.category': 'AMERICAN WHISKEY', 'geo.location': { lat: 37.4, lon: -78.6 } } // no price
+        ]));
+    await app.run('loadInventory()');
+    const shown = () => app.run("markers.length");
+    const products = () => app.run('Object.keys(window.filteredProducts).sort().join()');
+    const select = app.getElement('category-select');
+    assert.deepEqual(select.children.map(o => [o.value, o.textContent]),
+        [['all', 'All Categories'], ['AMERICAN WHISKEY', 'American Whiskey'], ['SCOTCH WHISKY', 'Scotch Whisky']]);
+    assert.equal(shown(), 4);
+
+    app.getElement('rare-only').checked = true;
+    app.run('filterByDetails()');
+    assert.equal(shown(), 2);
+    assert.equal(products(), '111111,333333');
+
+    app.getElement('price-min').value = '99.99';
+    app.run('filterByDetails()');
+    assert.equal(products(), '333333');
+
+    app.getElement('rare-only').checked = false;
+    select.value = 'SCOTCH WHISKY';
+    app.getElement('price-max').value = '200';
+    app.run('filterByDetails()');
+    assert.equal(products(), '222222');
+
+    // Garbage in a price box is ignored (and marked invalid), not treated as 0.
+    select.value = 'all';
+    app.getElement('price-min').value = '1e9';
+    app.getElement('price-max').value = '';
+    app.run('filterByDetails()');
+    assert.equal(app.getElement('price-min').getAttribute('aria-invalid'), 'true');
+    assert.equal(shown(), 4);
+
+    app.getElement('price-min').value = '10';
+    app.run('filterByDetails()');
+    assert.equal(shown(), 3, 'items without a price are hidden while a price limit is set');
+
+    app.run('resetFilters()');
+    assert.equal(app.run('detailFiltersActive()'), false);
+    assert.equal(app.getElement('price-min').value, '');
+    assert.equal(shown(), 4);
+});
+
+test('detail filters do not hide NC inventory, which has no price or category', async () => {
+    const app = application(async () => response([inventoryItem('NC', 'nc-only')]));
+    app.run("selectedRegion = 'NC'; rareOnly = true; priceMin = 100");
+    await app.run('loadInventory()');
+    assert.equal(app.run('markers.length'), 1);
+    app.run("updateListingVisibility('NC')");
+    assert.equal(app.getElement('detail-filters').hidden, true);
+});
+
+test('category names from inventory are set as text, never parsed as HTML', async () => {
+    const app = application(async url => url.includes('products.json')
+        ? { ok: false }
+        : response([{ ...inventoryItem('VA', '111111'), 'bt.category': '<img src=x onerror=alert(1)>' }]));
+    await app.run('loadInventory()');
+    const option = app.getElement('category-select').children[1];
+    assert.equal(option.value, '<img src=x onerror=alert(1)>');
+    assert.equal(option.innerHTML, '');
+});
