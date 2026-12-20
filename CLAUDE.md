@@ -92,7 +92,7 @@ go run ./cmd/server                 # -va-delay 1s-3s, -cooldown 2m, -addr 127.0
 # Open http://localhost:8000 in browser
 ```
 
-`cmd/server` (stdlib only) serves an allowlist of page files (`pageFiles` plus root svg/png/ico) with `Cache-Control: no-cache`, and refreshes one VA store on `POST /api/va/stores/{id}/refresh` (each click contacts VA ABC: one request per product batch). Keep its protections: loopback-only `-addr`, loopback `Host` check (DNS rebinding), POSTs need the page's own `Origin` and `Content-Type: application/json` (CSRF), one refresh at a time, per-store cooldown, failed refreshes leave `inventory-va.json` unchanged (`tracker.SaveInventory` is atomic). `python3 -m http.server` still works for the map but has no refresh.
+`cmd/server` (stdlib only) serves an allowlist of page files (`pageFiles` plus root svg/png/ico) with `Cache-Control: no-cache`, and refreshes one VA store on `POST /api/va/stores/{id}/refresh` (progress for the page's overlay at `GET /api/refresh/progress`) (each click contacts VA ABC: one request per product batch). Keep its protections: loopback-only `-addr`, loopback `Host` check (DNS rebinding), POSTs need the page's own `Origin` and `Content-Type: application/json` (CSRF), one refresh at a time, per-store cooldown, failed refreshes leave `inventory-va.json` unchanged (`tracker.SaveInventory` is atomic). `python3 -m http.server` still works for the map but has no refresh.
 
 ### CI
 
