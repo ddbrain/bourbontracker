@@ -17,7 +17,6 @@ let priceMin = null; // dollars, or null for no limit
 let priceMax = null;
 let regionInitialized = false;
 let inventoryRequest = 0;
-let mapUnavailable = false;
 const REGION_STORAGE_KEY = 'bt-region';
 const DETAIL_CONTROLS = ['rare-only', 'category-select', 'price-min', 'price-max'];
 let currentView = 'map'; // 'map' or 'list'
@@ -25,6 +24,13 @@ let listSort = 'product';
 let lastFiltered = []; // what the current filters show, for the list view
 const LIST_LIMIT = 1000; // rows drawn at once; the rest are counted
 const VIEW_STORAGE_KEY = 'bt-view';
+// Zip code search: the zip is looked up in zip-centroids.json (Census ZCTA
+// centroids) served with the page, so it never leaves the browser.
+let searchOrigin = null; // { zip, lat, lon } once a zip code is found
+let searchRadius = null; // miles, or null for any distance
+let zipCentroids = null; // promise of a Map of zip -> [lat, lon]
+let zipRequest = 0;
+const KM_PER_MILE = 1.609344;
 
 // Region centers for distance calculation
 const REGION_CENTERS = {
@@ -200,10 +206,7 @@ async function loadInventory() {
     DETAIL_CONTROLS.forEach(id => { document.getElementById(id).disabled = true; });
     document.getElementById('selected-products').hidden = true;
     document.getElementById('loading').style.display = 'block';
-    document.getElementById('error').hidden = !mapUnavailable;
-    if (mapUnavailable) {
-        showError('The map is temporarily unavailable. Please try again later.');
-    }
+    document.getElementById('error').hidden = true;
     document.getElementById('empty-results').hidden = true;
     document.getElementById('product-search').disabled = true;
     document.querySelectorAll('.filter-buttons button').forEach(button => button.disabled = true);
@@ -286,7 +289,8 @@ async function loadInventory() {
 }
 
 function retryInventory() {
-    if (map && !mapUnavailable) loadInventory();
+    // In list-only mode there is no map to wait for.
+    if (map || document.getElementById('view-map-button').disabled) loadInventory();
     else window.location.reload();
 }
 
@@ -294,6 +298,7 @@ function resetFilters() {
     selectedListing = 'all';
     document.getElementById('listing-select').value = 'all';
     clearDetailFilters();
+    clearLocationFilter();
     updateProductList();
     clearProductFilter();
 }
@@ -373,6 +378,7 @@ function updateProductList() {
     if (selectedRegion !== 'NC' && detailFiltersActive()) {
         filtered = filtered.filter(matchesDetailFilters);
     }
+    filtered = filtered.filter(matchesLocation);
 
     // Calculate products from filtered inventory
     const filteredProducts = Object.create(null);
@@ -592,6 +598,96 @@ function parsePriceInput(value) {
     return Number.isFinite(number) && number >= 0 && number <= 100000 ? number : null;
 }
 
+function loadZipCentroids() {
+    if (!zipCentroids) {
+        zipCentroids = fetch('zip-centroids.json', { cache: 'no-cache' })
+            .then(response => (response.ok ? response.json() : {}))
+            .then(data => {
+                const table = new Map();
+                if (!data || typeof data !== 'object' || Array.isArray(data)) return table;
+                for (const [zip, point] of Object.entries(data).slice(0, 50000)) {
+                    if (!/^[0-9]{5}$/.test(zip) || !Array.isArray(point) || point.length !== 2) continue;
+                    const [lat, lon] = point;
+                    if (Number.isFinite(lat) && Number.isFinite(lon) &&
+                        Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+                        table.set(zip, [lat, lon]);
+                    }
+                }
+                return table;
+            })
+            .catch(error => {
+                console.warn('zip-centroids.json not loaded:', error);
+                zipCentroids = null; // try again next time
+                return new Map();
+            });
+    }
+    return zipCentroids;
+}
+
+// Miles from the searched zip code to an item's store, or null.
+function distanceMiles(item) {
+    const location = item?.['geo.location'];
+    if (!searchOrigin || !location || !Number.isFinite(location.lat) || !Number.isFinite(location.lon)) return null;
+    return calculateDistance(searchOrigin.lat, searchOrigin.lon, location.lat, location.lon) / KM_PER_MILE;
+}
+
+function setZipStatus(message, invalid) {
+    document.getElementById('zip-status').textContent = message;
+    document.getElementById('zip-input').setAttribute('aria-invalid', invalid ? 'true' : 'false');
+}
+
+async function filterByLocation() {
+    const request = ++zipRequest;
+    const zip = String(document.getElementById('zip-input').value ?? '').trim();
+    const radius = Number(document.getElementById('radius-select').value);
+    searchRadius = Number.isFinite(radius) && radius > 0 ? radius : null;
+    if (!zip) {
+        searchOrigin = null;
+        setZipStatus('', false);
+    } else if (!/^[0-9]{5}$/.test(zip)) {
+        searchOrigin = null;
+        setZipStatus(zip.length < 5 && /^[0-9]*$/.test(zip) ? '' : 'Enter a 5-digit zip code', zip.length >= 5 || /[^0-9]/.test(zip));
+    } else if (searchOrigin?.zip !== zip) {
+        const table = await loadZipCentroids();
+        if (request !== zipRequest) return;
+        const point = table.get(zip);
+        searchOrigin = point ? { zip, lat: point[0], lon: point[1] } : null;
+        setZipStatus(point ? '' : 'Zip code not found (VA, NC and nearby only)', !point);
+        if (point && listSort === 'product') {
+            listSort = 'distance';
+            document.getElementById('list-sort').value = 'distance';
+        }
+    }
+    if (!searchOrigin && listSort === 'distance') {
+        listSort = 'product';
+        document.getElementById('list-sort').value = 'product';
+    }
+    document.getElementById('list-distance-header').hidden = !searchOrigin;
+    updateProductList();
+    applyFilters();
+}
+
+function clearLocationFilter() {
+    zipRequest++;
+    searchOrigin = null;
+    searchRadius = null;
+    document.getElementById('zip-input').value = '';
+    document.getElementById('radius-select').value = 'any';
+    document.getElementById('list-distance-header').hidden = true;
+    setZipStatus('', false);
+    if (listSort === 'distance') {
+        listSort = 'product';
+        document.getElementById('list-sort').value = 'product';
+    }
+}
+
+// True when no zip search is active, or the item's store is within the radius.
+function matchesLocation(item) {
+    if (!searchOrigin || searchRadius === null) return true;
+    const miles = distanceMiles(item);
+    return miles !== null && miles <= searchRadius;
+}
+
 function detailFiltersActive() {
     return rareOnly || selectedCategory !== 'all' || priceMin !== null || priceMax !== null;
 }
@@ -689,6 +785,9 @@ function applyFilters() {
         filtered = filtered.filter(matchesDetailFilters);
     }
 
+    // Filter by distance from the searched zip code
+    filtered = filtered.filter(matchesLocation);
+
     // Filter by product
     if (selectedProducts.size > 0) {
         filtered = filtered.filter(item =>
@@ -740,7 +839,8 @@ const LIST_SORTS = {
     'price-desc': (a, b) => (priceOf(b) ?? -1) - (priceOf(a) ?? -1),
     'price-asc': (a, b) => (priceOf(a) ?? Infinity) - (priceOf(b) ?? Infinity),
     quantity: (a, b) => (Number(b['bt.quantity']) || 0) - (Number(a['bt.quantity']) || 0),
-    store: (a, b) => compareStores(a, b)
+    store: (a, b) => compareStores(a, b),
+    distance: (a, b) => (distanceMiles(a) ?? Infinity) - (distanceMiles(b) ?? Infinity)
 };
 
 function compareStores(a, b) {
@@ -793,6 +893,10 @@ function renderList() {
             createTextElement('td', String(Number(item['bt.quantity']) || 0), 'list-number'),
             store
         );
+        if (searchOrigin) {
+            const miles = distanceMiles(item);
+            row.appendChild(createTextElement('td', miles === null ? '' : `${miles.toFixed(1)} mi`, 'list-number'));
+        }
         return row;
     }));
     note.textContent = rows.length > LIST_LIMIT
@@ -800,12 +904,14 @@ function renderList() {
         : `${rows.length.toLocaleString()} row${rows.length === 1 ? '' : 's'}`;
 }
 
-function setView(view) {
-    currentView = view === 'list' ? 'list' : 'map';
-    try {
-        localStorage.setItem(VIEW_STORAGE_KEY, currentView);
-    } catch (storageError) {
-        console.log('Could not save view:', storageError.message);
+function setView(view, remember = true) {
+    currentView = view === 'list' || document.getElementById('view-map-button').disabled ? 'list' : 'map';
+    if (remember) {
+        try {
+            localStorage.setItem(VIEW_STORAGE_KEY, currentView);
+        } catch (storageError) {
+            console.log('Could not save view:', storageError.message);
+        }
     }
     document.getElementById('map').hidden = currentView !== 'map';
     document.getElementById('list-view').hidden = currentView !== 'list';
@@ -823,7 +929,8 @@ function setView(view) {
 
 function sortList() {
     const value = document.getElementById('list-sort').value;
-    listSort = Object.hasOwn(LIST_SORTS, value) ? value : 'product';
+    listSort = Object.hasOwn(LIST_SORTS, value) && (value !== 'distance' || searchOrigin) ? value : 'product';
+    document.getElementById('list-sort').value = listSort;
     renderList();
 }
 
@@ -958,6 +1065,14 @@ function showInfoWindow(marker, store) {
             entry.appendChild(priceRow);
         }
 
+        const miles = distanceMiles(item);
+        if (miles !== null) {
+            const distanceRow = createTextElement('div', undefined, 'info-detail');
+            distanceRow.appendChild(createTextElement('span', `From ${searchOrigin.zip}:`, 'info-label'));
+            distanceRow.appendChild(createTextElement('span', `${miles.toFixed(1)} mi`, 'info-value'));
+            entry.appendChild(distanceRow);
+        }
+
         const productRow = createTextElement('div', undefined, 'info-detail');
         productRow.appendChild(createTextElement('span', 'Product ID:', 'info-label'));
         productRow.appendChild(createTextElement('span', item['bt.productId'], 'info-value'));
@@ -1020,11 +1135,20 @@ function getMapsApiKey() {
     return typeof GOOGLE_MAPS_API_KEY === 'undefined' ? '' : GOOGLE_MAPS_API_KEY;
 }
 
+// Without the map, the inventory is still shown in the list view.
+function useListOnly() {
+    const mapButton = document.getElementById('view-map-button');
+    mapButton.disabled = true;
+    mapButton.title = 'The map is not available';
+    setView('list', false);
+    loadInventory();
+}
+
 function loadGoogleMaps() {
     const apiKey = getMapsApiKey();
     if (!apiKey || apiKey === 'YOUR_API_KEY_HERE') {
-        showError('The map is not configured yet. Please try again later.');
-        document.getElementById('loading').style.display = 'none';
+        console.warn('No Google Maps API key in config.js; showing the list view only.');
+        useListOnly();
         return;
     }
 
@@ -1033,13 +1157,12 @@ function loadGoogleMaps() {
     script.async = true;
     script.defer = true;
     window.gm_authFailure = function() {
-        mapUnavailable = true;
-        showError('The map is temporarily unavailable. Please try again later.');
-        document.getElementById('loading').style.display = 'none';
+        console.warn('Google Maps rejected the API key; showing the list view only.');
+        useListOnly();
     };
     script.onerror = function() {
-        showError('The map could not be loaded. Check your connection and try again.');
-        document.getElementById('loading').style.display = 'none';
+        console.warn('Google Maps could not be loaded; showing the list view only.');
+        useListOnly();
     };
     document.head.appendChild(script);
 }
@@ -1061,6 +1184,8 @@ function startApp() {
     document.getElementById('view-map-button').addEventListener('click', () => setView('map'));
     document.getElementById('view-list-button').addEventListener('click', () => setView('list'));
     document.getElementById('list-sort').addEventListener('change', sortList);
+    document.getElementById('zip-input').addEventListener('input', filterByLocation);
+    document.getElementById('radius-select').addEventListener('change', filterByLocation);
     let savedView = 'map';
     try {
         savedView = localStorage.getItem(VIEW_STORAGE_KEY) || 'map';

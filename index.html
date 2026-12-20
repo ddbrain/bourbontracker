@@ -452,7 +452,7 @@
         #error { border-color: #b53b32; }
         [hidden] { display: none !important; }
         #listing-filter { flex-basis: 170px; }
-        #detail-filters { display: flex; flex-wrap: wrap; gap: inherit; align-items: flex-start; max-width: 100%; }
+        #detail-filters { display: contents; } /* its controls join the #filters row */
         #category-filter { flex: 0 1 200px; }
         #price-filter { flex: 0 0 auto; border: 0; margin: 0; padding: 0; min-width: 0; }
         #price-filter legend {
@@ -463,6 +463,39 @@
             line-height: 1.4;
         }
         #rare-filter { flex: 0 0 auto; padding-top: 24px; }
+        #location-filter { flex: 0 0 auto; border: 0; margin: 0; padding: 0; min-width: 0; }
+        #location-filter legend {
+            padding: 0 0 6px;
+            font-weight: 600;
+            color: #2c3e50;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        .location-range { display: flex; gap: 6px; }
+        #zip-input {
+            width: 90px;
+            min-height: 46px;
+            padding: 10px;
+            border: 1px solid #82939e;
+            border-radius: 6px;
+            font: inherit;
+            font-size: 16px;
+            color: #243746;
+        }
+        #zip-input[aria-invalid="true"] { border-color: #b53b32; }
+        #zip-input:hover, #zip-input:focus { border-color: #3498db; outline: none; }
+        #radius-select {
+            min-height: 46px;
+            padding: 10px;
+            border: 1px solid #82939e;
+            border-radius: 6px;
+            font: inherit;
+            font-size: 16px;
+            color: #243746;
+            background: white;
+        }
+        #zip-status { color: #b53b32; font-size: 13px; min-height: 0; }
+        #zip-status:empty { display: none; }
         .price-range { display: flex; align-items: center; gap: 6px; color: #465b69; }
         .price-range input {
             width: 90px;
@@ -591,9 +624,7 @@
             #filters { padding: 14px 16px; }
             .filter-group { flex: 1 1 270px; }
             #listing-filter { flex: 1 1 170px; }
-            #detail-filters { width: 100%; }
             #category-filter { flex: 1 1 200px; }
-            #rare-filter { padding-top: 0; }
             #product-filter { flex: 1 1 100%; }
             .filter-btn { flex: 1; }
             #product-dropdown { max-height: min(360px, 45dvh); }
@@ -665,6 +696,22 @@
             </select>
         </div>
 
+        <fieldset class="filter-group" id="location-filter">
+            <legend>Near zip code:</legend>
+            <div class="location-range">
+                <input type="text" name="zip" id="zip-input" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="postal-code" placeholder="Zip" aria-label="Zip code" aria-describedby="zip-status">
+                <select name="radius" id="radius-select" aria-label="Distance">
+                    <option value="any">Any distance</option>
+                    <option value="5">Within 5 mi</option>
+                    <option value="10">Within 10 mi</option>
+                    <option value="25">Within 25 mi</option>
+                    <option value="50">Within 50 mi</option>
+                    <option value="100">Within 100 mi</option>
+                </select>
+            </div>
+            <span id="zip-status" role="status"></span>
+        </fieldset>
+
         <div id="detail-filters">
             <div class="filter-group" id="category-filter">
                 <label for="category-select">Category:</label>
@@ -715,12 +762,13 @@
                     <option value="price-asc">Price (low to high)</option>
                     <option value="quantity">Quantity</option>
                     <option value="store">Store number</option>
+                    <option value="distance">Distance (needs a zip code)</option>
                 </select>
                 <span id="list-note" role="status"></span>
             </div>
             <table id="list-table">
                 <thead>
-                    <tr><th scope="col">Product</th><th scope="col">Size</th><th scope="col" class="list-number">Price</th><th scope="col" class="list-number">Qty</th><th scope="col">Store</th></tr>
+                    <tr><th scope="col">Product</th><th scope="col">Size</th><th scope="col" class="list-number">Price</th><th scope="col" class="list-number">Qty</th><th scope="col">Store</th><th scope="col" class="list-number" id="list-distance-header" hidden>Distance</th></tr>
                 </thead>
                 <tbody id="list-body"></tbody>
             </table>
