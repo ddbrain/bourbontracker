@@ -49,11 +49,15 @@ go build -o tracker ./cmd/tracker
 # Run with Wake County NC included
 ./tracker -va -wake
 
-# Start local web server
-python3 -m http.server 8000
+# Start the local server (serves the map and store pages; Ctrl+C to stop)
+go run ./cmd/server
 
 # Open http://localhost:8000 in your browser
 ```
+
+**Store pages:** click **Store page** in a map popup, or a store number in the list view, to see everything that store has in stock: search, rare only, sort by price or quantity, plus links to VA ABC's own store page and directions. **Refresh this store now** asks VA ABC for just that store (about one request per 200 products, `-va-delay` apart; 3 for a ~500-product list, 10 for all whiskey) and saves the result into `inventory-va.json`, so the map shows it too. One refresh runs at a time, and each store can be refreshed once a minute (`-cooldown`). Wake County stores show their saved inventory only.
+
+The server only listens on this computer (`-addr` must be a loopback address), serves just the page files (never `.git`, `subscriptions.json` or price lists), and tells the browser not to reuse old copies, so a plain reload always shows new code. Refresh requests are accepted only from the page itself. `python3 -m http.server 8000` still works for the map, without live refresh.
 
 **Filters and list view:** the rare, category and price filters use VA data only (Wake County items have no price, category or rare flag), so they're hidden when North Carolina is selected. The **List** button shows the filtered results as a table, sortable by product, price, quantity, store number or distance. With no Maps API key in `config.js`, or if Google Maps fails to load, the page opens in the list view.
 
