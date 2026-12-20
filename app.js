@@ -648,6 +648,13 @@ function safeExternalUrl(value) {
     }
 }
 
+// Price-list price as "$82.99", or null when missing or implausible.
+function formatPrice(value) {
+    const price = Number(value);
+    if (!Number.isFinite(price) || price <= 0 || price > 100000) return null;
+    return `$${price.toFixed(2)}`;
+}
+
 function showInfoWindow(marker, store) {
     const content = createTextElement('div', undefined, 'info-window');
     content.appendChild(createTextElement('h3', `Store #${store.storeId}`));
@@ -672,6 +679,14 @@ function showInfoWindow(marker, store) {
         quantityRow.appendChild(createTextElement('span', 'Quantity:', 'info-label'));
         quantityRow.appendChild(createTextElement('span', item['bt.quantity'], `info-value ${quantityClass}`));
         entry.appendChild(quantityRow);
+
+        const price = formatPrice(item['bt.price']);
+        if (price) {
+            const priceRow = createTextElement('div', undefined, 'info-detail');
+            priceRow.appendChild(createTextElement('span', 'Price:', 'info-label'));
+            priceRow.appendChild(createTextElement('span', price, 'info-value'));
+            entry.appendChild(priceRow);
+        }
 
         const productRow = createTextElement('div', undefined, 'info-detail');
         productRow.appendChild(createTextElement('span', 'Product ID:', 'info-label'));

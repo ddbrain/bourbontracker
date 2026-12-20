@@ -265,3 +265,26 @@ test('index.html has no inline scripts or event handler attributes', () => {
     assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'inline on* event handler attribute');
     assert.match(html, /<script src="app.js"><\/script>/);
 });
+
+test('store popups show valid prices and skip bad ones', () => {
+    const app = application(async () => response([]));
+    let rendered;
+    app.context.capture = content => { rendered = content; };
+    app.context.store = {
+        storeId: '32',
+        state: 'VA',
+        items: [
+            { ...inventoryItem('VA', 'a'), 'bt.price': 82.99 },
+            { ...inventoryItem('VA', 'b'), 'bt.price': '<b>9</b>' },
+            { ...inventoryItem('VA', 'c'), 'bt.price': -5 },
+            { ...inventoryItem('VA', 'd'), 'bt.price': 1e12 },
+            inventoryItem('VA', 'e')
+        ]
+    };
+    app.run('infoWindow = { setContent: capture, open() {} }; showInfoWindow({}, store)');
+    const texts = [];
+    const walk = node => { texts.push(node.textContent); node.children.forEach(walk); };
+    walk(rendered);
+    assert.equal(texts.filter(text => text === 'Price:').length, 1, 'only the valid price is shown');
+    assert.ok(texts.includes('$82.99'));
+});
