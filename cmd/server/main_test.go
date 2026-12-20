@@ -217,3 +217,34 @@ func TestStatusAndLoopbackCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestRefreshProgress(t *testing.T) {
+	s, h := newTestServer(t)
+	var seen []refreshProgress
+	previous := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	http.DefaultTransport = stubTransport(func(r *http.Request) (*http.Response, error) {
+		// Ask for progress while the VA ABC request is in flight.
+		rec := do(h, "GET", "/api/refresh/progress", nil)
+		var p refreshProgress
+		json.Unmarshal(rec.Body.Bytes(), &p)
+		seen = append(seen, p)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(vaResponse)), Header: http.Header{}}, nil
+	})
+	if rec := do(h, "GET", "/api/refresh/progress", nil); !strings.Contains(rec.Body.String(), `"active":false`) {
+		t.Fatalf("idle progress: %s", rec.Body)
+	}
+	if rec := do(h, "POST", "/api/va/stores/32/refresh", fromPage); rec.Code != 200 {
+		t.Fatalf("refresh: %d %s", rec.Code, rec.Body)
+	}
+	if len(seen) != 1 || !seen[0].Active || seen[0].Store != "32" || seen[0].Phase != "requesting" ||
+		seen[0].Requests != 1 || seen[0].Total != 1 || seen[0].Started.IsZero() {
+		t.Fatalf("progress during refresh: %+v", seen)
+	}
+	if s.progress.Active {
+		t.Fatal("progress still active after the refresh")
+	}
+	if rec := do(h, "GET", "/api/status", nil); !strings.Contains(rec.Body.String(), `"delayAverageMs":100`) {
+		t.Fatalf("status: %s", rec.Body)
+	}
+}

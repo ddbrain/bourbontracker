@@ -101,6 +101,18 @@ type server struct {
 	mu          sync.Mutex // guards the fields below
 	lastRefresh map[string]time.Time
 	cache       storeCache
+	progress    refreshProgress
+}
+
+// refreshProgress is what the store page shows while a refresh runs.
+type refreshProgress struct {
+	Active   bool      `json:"active"`
+	Store    string    `json:"store,omitempty"`
+	Phase    string    `json:"phase,omitempty"` // "requesting" or "saving"
+	Requests int       `json:"requests"`        // requests started so far
+	Total    int       `json:"total"`           // requests this refresh needs
+	Retries  int       `json:"retries"`         // requests retried after an error response
+	Started  time.Time `json:"started,omitempty"`
 }
 
 // storeCache holds the VA inventory grouped by store, reloaded when the file changes.
@@ -129,6 +141,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/status", s.handleStatus)
 	mux.HandleFunc("GET /api/va/stores/{id}", s.handleStore)
 	mux.HandleFunc("POST /api/va/stores/{id}/refresh", s.handleRefresh)
+	mux.HandleFunc("GET /api/refresh/progress", s.handleProgress)
 	mux.HandleFunc("GET /", s.handleFile)
 	return s.guard(mux)
 }
@@ -201,6 +214,7 @@ func (s *server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"refresh":          true,
 		"requestsPerStore": requests,
 		"delay":            s.delay.String(),
+		"delayAverageMs":   int64((s.delay.Min + s.delay.Max) / 2 / time.Millisecond),
 		"cooldownSeconds":  int(s.cooldown / time.Second),
 	})
 }
@@ -291,7 +305,9 @@ func (s *server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	t.SetReporter(logReporter{})
+	t.SetReporter(progressReporter{s})
+	s.setProgress(refreshProgress{Active: true, Store: id, Phase: "requesting", Total: t.RequestsPerStore(), Started: s.now().UTC()})
+	defer s.setProgress(refreshProgress{})
 	log.Printf("Refreshing VA store %s (%d requests)...", id, t.RequestsPerStore())
 	items, err := t.Track()
 	if err != nil {
@@ -301,6 +317,7 @@ func (s *server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.mu.Lock()
+	s.progress.Phase = "saving"
 	err = s.replaceStore(id, items)
 	s.mu.Unlock()
 	if err != nil {
@@ -328,11 +345,32 @@ func (s *server) replaceStore(id string, items []tracker.InventoryItem) error {
 	return nil
 }
 
-// logReporter prints tracker notices (which can echo upstream text) to the server log.
-type logReporter struct{}
+func (s *server) handleProgress(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	p := s.progress
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, p)
+}
 
-func (logReporter) Progress(tracker.Progress) {}
-func (logReporter) Notice(msg string)         { log.Print(tracker.SanitizeText(msg, 300)) }
+func (s *server) setProgress(p refreshProgress) {
+	s.mu.Lock()
+	s.progress = p
+	s.mu.Unlock()
+}
+
+// progressReporter records a refresh's progress for the store page and prints
+// tracker notices (which can echo upstream text) to the server log.
+type progressReporter struct{ s *server }
+
+func (r progressReporter) Progress(p tracker.Progress) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	if r.s.progress.Active {
+		r.s.progress.Requests, r.s.progress.Retries = p.Requests, p.Retries
+	}
+}
+
+func (progressReporter) Notice(msg string) { log.Print(tracker.SanitizeText(msg, 300)) }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
