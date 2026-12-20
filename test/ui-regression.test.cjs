@@ -92,6 +92,7 @@ function application(fetch) {
         document: {
             getElementById: getElement,
             createElement: tag => new Element(tag),
+            querySelector: () => null,
             querySelectorAll: selector => selector === '.filter-buttons button'
                 ? [getElement('select-products-button'), getElement('clear-products-button')]
                 : [],
@@ -363,4 +364,203 @@ test('inventory files are revalidated instead of read from the browser cache', a
     for (const call of calls) {
         assert.equal(call.cache, 'no-cache', `${call.url} may be served from the cache`);
     }
+});
+
+test('rare, category and price filters narrow VA markers and the product list', async () => {
+    const item = (id, price, category, rare) => ({
+        ...inventoryItem('VA', id, id), 'bt.price': price, 'bt.category': category, 'bt.rare': rare,
+        'geo.location': { lat: 37 + Number(id[0]) / 10, lon: -78.6 }
+    });
+    const app = application(async url => url.includes('products.json')
+        ? { ok: false }
+        : response([
+            item('111111', 82.99, 'AMERICAN WHISKEY', true),
+            item('222222', 149.99, 'SCOTCH WHISKY', false),
+            item('333333', 249.99, 'AMERICAN WHISKEY', true),
+            { ...inventoryItem('VA', '444444', '444444'), 'bt.category': 'AMERICAN WHISKEY', 'geo.location': { lat: 37.4, lon: -78.6 } } // no price
+        ]));
+    await app.run('loadInventory()');
+    const shown = () => app.run("markers.length");
+    const products = () => app.run('Object.keys(window.filteredProducts).sort().join()');
+    const select = app.getElement('category-select');
+    assert.deepEqual(select.children.map(o => [o.value, o.textContent]),
+        [['all', 'All Categories'], ['AMERICAN WHISKEY', 'American Whiskey'], ['SCOTCH WHISKY', 'Scotch Whisky']]);
+    assert.equal(shown(), 4);
+
+    app.getElement('rare-only').checked = true;
+    app.run('filterByDetails()');
+    assert.equal(shown(), 2);
+    assert.equal(products(), '111111,333333');
+
+    app.getElement('price-min').value = '99.99';
+    app.run('filterByDetails()');
+    assert.equal(products(), '333333');
+
+    app.getElement('rare-only').checked = false;
+    select.value = 'SCOTCH WHISKY';
+    app.getElement('price-max').value = '200';
+    app.run('filterByDetails()');
+    assert.equal(products(), '222222');
+
+    // Garbage in a price box is ignored (and marked invalid), not treated as 0.
+    select.value = 'all';
+    app.getElement('price-min').value = '1e9';
+    app.getElement('price-max').value = '';
+    app.run('filterByDetails()');
+    assert.equal(app.getElement('price-min').getAttribute('aria-invalid'), 'true');
+    assert.equal(shown(), 4);
+
+    app.getElement('price-min').value = '10';
+    app.run('filterByDetails()');
+    assert.equal(shown(), 3, 'items without a price are hidden while a price limit is set');
+
+    app.run('resetFilters()');
+    assert.equal(app.run('detailFiltersActive()'), false);
+    assert.equal(app.getElement('price-min').value, '');
+    assert.equal(shown(), 4);
+});
+
+test('detail filters do not hide NC inventory, which has no price or category', async () => {
+    const app = application(async () => response([inventoryItem('NC', 'nc-only')]));
+    app.run("selectedRegion = 'NC'; rareOnly = true; priceMin = 100");
+    await app.run('loadInventory()');
+    assert.equal(app.run('markers.length'), 1);
+    app.run("updateListingVisibility('NC')");
+    assert.equal(app.getElement('detail-filters').hidden, true);
+});
+
+test('category names from inventory are set as text, never parsed as HTML', async () => {
+    const app = application(async url => url.includes('products.json')
+        ? { ok: false }
+        : response([{ ...inventoryItem('VA', '111111'), 'bt.category': '<img src=x onerror=alert(1)>' }]));
+    await app.run('loadInventory()');
+    const option = app.getElement('category-select').children[1];
+    assert.equal(option.value, '<img src=x onerror=alert(1)>');
+    assert.equal(option.innerHTML, '');
+});
+
+test('list view shows the filtered rows, sorts them, and sets every value as text', async () => {
+    const item = (id, name, price, quantity, extra = {}) => ({
+        ...inventoryItem('VA', id, id), 'bt.productName': name, 'bt.price': price, 'bt.quantity': quantity,
+        'bt.storeurl': `https://www.abc.virginia.gov/stores/${id}`, ...extra
+    });
+    const app = application(async url => url.includes('products.json')
+        ? { ok: false }
+        : response([
+            item('300', 'Weller 12', 49.99, 2, { 'bt.rare': true }),
+            item('20', '<b>Blanton</b>', 82.99, 7),
+            item('1000', 'Aberlour 12', undefined, 4)
+        ]));
+    await app.run('loadInventory()');
+    assert.equal(app.getElement('list-body').children.length, 0, 'the list is not drawn while the map is shown');
+    app.run("setView('list')");
+    assert.equal(app.getElement('map').hidden, true);
+    assert.equal(app.getElement('list-view').hidden, false);
+    assert.equal(app.getElement('view-list-button').getAttribute('aria-pressed'), 'true');
+    const column = n => app.getElement('list-body').children.map(row => String(row.children[n].textContent));
+    assert.deepEqual(column(0), ['<b>Blanton</b>', 'Aberlour 12', 'Weller 12'].sort((a, b) => a.localeCompare(b)));
+    assert.equal(app.getElement('list-body').children[0].children[0].innerHTML, '', 'names are text, not HTML');
+    assert.equal(String(app.getElement('list-note').textContent), '3 rows');
+
+    for (const [sort, expected] of [
+        ['price-desc', ['$82.99', '$49.99', '']],
+        ['price-asc', ['$49.99', '$82.99', '']],
+        ['quantity', ['7', '4', '2']]
+    ]) {
+        app.getElement('list-sort').value = sort;
+        app.run('sortList()');
+        assert.deepEqual(column(sort === 'quantity' ? 3 : 2), expected, sort);
+    }
+    app.getElement('list-sort').value = 'store';
+    app.run('sortList()');
+    const stores = app.getElement('list-body').children.map(row => String(row.children[4].children[0].textContent));
+    assert.deepEqual(stores, ['#20', '#300', '#1000'], 'store numbers sort numerically');
+    const link = app.getElement('list-body').children[0].children[4].children[0];
+    assert.equal(link.href, 'https://www.abc.virginia.gov/stores/20');
+    assert.equal(link.rel, 'noopener noreferrer');
+
+    app.getElement('list-sort').value = '__proto__';
+    app.run('sortList()');
+    assert.equal(app.run('listSort'), 'product', 'unknown sort values fall back');
+
+    app.getElement('rare-only').checked = true;
+    app.run('filterByDetails()');
+    assert.deepEqual(column(0), ['Weller 12'], 'the list follows the filters');
+    const rareTag = app.getElement('list-body').children[0].children[0].children[0];
+    assert.equal(String(rareTag.textContent), 'Rare');
+});
+
+test('zip code search filters by distance, sorts the list by it, and validates the lookup file', async () => {
+    const at = (id, lat, lon) => ({ ...inventoryItem('VA', id, id), 'geo.location': { lat, lon } });
+    let zipFetches = 0;
+    const app = application(async url => {
+        if (url.includes('products.json')) return { ok: false };
+        if (url.includes('zip-centroids.json')) {
+            zipFetches++;
+            return response({
+                '23219': [37.541, -77.435],              // Richmond
+                '__proto__': [0, 0], '2222': [1, 1],      // bad keys
+                '99999': ['37', -77], '88888': [1e9, 0]   // bad points
+            });
+        }
+        return response([
+            at('1', 37.55, -77.45),   // Richmond, ~1 mi
+            at('2', 37.27, -79.94),   // Roanoke, ~140 mi
+            at('3', 38.03, -78.48)    // Charlottesville, ~65 mi
+        ]);
+    });
+    await app.run('loadInventory()');
+    app.run("setView('list')");
+    const zip = app.getElement('zip-input');
+    const radius = app.getElement('radius-select');
+    const stores = () => app.getElement('list-body').children.map(row => String(row.children[4].textContent || row.children[4].children[0]?.textContent));
+
+    zip.value = '23219';
+    radius.value = '100';
+    await app.run('filterByLocation()');
+    assert.deepEqual(stores(), ['#1', '#3'], 'sorted nearest first, Roanoke is out of range');
+    assert.equal(app.run('listSort'), 'distance');
+    assert.equal(app.getElement('list-distance-header').hidden, false);
+    assert.match(String(app.getElement('list-body').children[0].children[5].textContent), /^\d+\.\d mi$/);
+
+    radius.value = 'any';
+    await app.run('filterByLocation()');
+    assert.deepEqual(stores(), ['#1', '#3', '#2']);
+
+    for (const bad of ['99999', '88888']) {
+        zip.value = bad;
+        await app.run('filterByLocation()');
+        assert.equal(app.run('searchOrigin'), null, `${bad} must not be accepted`);
+        assert.equal(zip.getAttribute('aria-invalid'), 'true');
+    }
+    assert.equal(await app.run("loadZipCentroids().then(t => t.size)"), 1);
+    assert.equal(zipFetches, 1, 'the lookup file is fetched once');
+    assert.equal(app.run('listSort'), 'product', 'distance sort is dropped without a zip');
+
+    zip.value = '2321';
+    await app.run('filterByLocation()');
+    assert.equal(zip.getAttribute('aria-invalid'), 'false', 'a partly typed zip is not an error');
+
+    zip.value = '23219';
+    radius.value = '5';
+    await app.run('filterByLocation()');
+    assert.deepEqual(stores(), ['#1']);
+    app.run('resetFilters()');
+    assert.equal(app.run('searchOrigin'), null);
+    assert.equal(zip.value, '');
+    assert.equal(app.run('markers.length'), 3);
+});
+
+test('without a Maps API key the inventory still loads in the list view', async () => {
+    const app = application(async url => url.includes('products.json') ? { ok: false } : response([inventoryItem('VA', 'va-only')]));
+    app.run('map = undefined');
+    app.run('loadGoogleMaps()');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await app.run('loadInventory()');
+    assert.equal(app.run('currentView'), 'list');
+    assert.equal(app.getElement('view-map-button').disabled, true);
+    assert.equal(app.getElement('error').hidden, true);
+    assert.equal(app.getElement('list-body').children.length, 1);
+    app.run("setView('map')");
+    assert.equal(app.run('currentView'), 'list', 'the map cannot be chosen without a key');
 });
