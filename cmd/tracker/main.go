@@ -32,6 +32,7 @@ var (
 	showReport     = flag.Bool("report", false, "Print a text report of the inventory files (with -va=false and no -wake, makes no network requests)")
 	reportProduct  = flag.String("report-product", "", "Report only products whose name or ID contains this text (case-insensitive)")
 	reportListing  = flag.String("report-listing", "", "Report only this NC listing type, e.g. Allocation (excludes VA)")
+	showProgress   = flag.Bool("progress", true, "Show live progress: a dashboard on a terminal, a line every 10% otherwise")
 	reportRare     = flag.Bool("report-rare", false, "Report only products marked \"rare\" in the VA products file")
 	reportCategory = flag.String("report-category", "", "Report only VA categories containing this text, e.g. scotch or american (case-insensitive)")
 	reportSize     = flag.String("report-size", "", "Report only this bottle size, e.g. 750ml or 1.75L")
@@ -101,9 +102,12 @@ func main() {
 		fmt.Fprintf(os.Stderr, "  Request delay: %s\n", describeDelay(va.RequestDelay()))
 		fmt.Fprintf(os.Stderr, "  Requests: %d (%d per store)\n", va.StoreCount()*va.RequestsPerStore(), va.RequestsPerStore())
 
+		reporter, finish := startProgress(va.Name(), describeDelay(va.RequestDelay()))
+		va.SetReporter(reporter)
 		startTime := time.Now()
 		items, err := va.Track()
 		duration := time.Since(startTime)
+		finish(err)
 
 		if err != nil {
 			log.Fatalf("ERROR: %s tracker failed: %v\n", va.Name(), err)
@@ -150,9 +154,12 @@ func main() {
 		fmt.Fprintf(os.Stderr, "  Products: %d (updating %d)\n", len(wakeTracker.ProductCodes()), len(productsToUpdate))
 		fmt.Fprintf(os.Stderr, "  Request delay: %s\n", describeDelay(wakeTracker.RequestDelay()))
 
+		reporter, finish := startProgress(wakeTracker.Name(), describeDelay(wakeTracker.RequestDelay()))
+		wakeTracker.SetReporter(reporter)
 		startTime := time.Now()
 		items, err := wakeTracker.Track()
 		duration := time.Since(startTime)
+		finish(err)
 
 		if err != nil {
 			log.Fatalf("ERROR: %s tracker failed; cached inventory unchanged: %v", wakeTracker.Name(), err)

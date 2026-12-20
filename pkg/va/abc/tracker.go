@@ -24,6 +24,7 @@ type Tracker struct {
 	storeRetries map[int]int
 	waitTime     int
 	batchSize    int // product codes per request; 0 means DefaultBatchSize
+	reporter     tracker.Reporter
 }
 
 // Each comma between codes is sent as %2C, so a 6-digit code costs 9
@@ -149,6 +150,9 @@ func (t *Tracker) ProductCodes() []string {
 	return codes
 }
 
+// SetReporter sends progress and notices to r instead of stderr.
+func (t *Tracker) SetReporter(r tracker.Reporter) { t.reporter = r }
+
 // StoreCount returns the number of stores
 func (t *Tracker) StoreCount() int {
 	return len(t.stores)
@@ -162,12 +166,18 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 	batches := t.codeBatches()
 
 	pacer := tracker.NewPacer(t.config.RequestDelay)
+	progress := tracker.Progress{Unit: "store", Total: len(t.stores)}
+	defer func() { tracker.Report(t.reporter, progress) }()
 stores:
 	for h := 0; h < len(t.stores); h++ {
+		progress.Done, progress.Current, progress.Found = h, t.stores[h], len(inventory)
+		tracker.Report(t.reporter, progress)
 		// Keep a store's items only once every batch for it has succeeded.
 		var storeItems []tracker.InventoryItem
 		for b := 0; b < len(batches); b++ {
 			pacer.Wait()
+			progress.Requests++
+			tracker.Report(t.reporter, progress)
 
 			client := tracker.NewHTTPClient(t.config.Timeout)
 			req, err := http.NewRequest("GET", "https://www.abc.virginia.gov/webapi/inventory/mystore", nil)
@@ -202,11 +212,13 @@ stores:
 				// store-specific API response confirms that it is no longer in the
 				// inventory catalog. Other HTTP 400s remain refresh failures.
 				if isNonexistentStore(resp.StatusCode, body, t.stores[h]) {
-					fmt.Fprintf(os.Stderr, "VA ABC confirms store %s does not exist; excluding it from this refresh\n", t.stores[h])
+					tracker.Notify(t.reporter, "VA ABC confirms store %s does not exist; excluding it from this refresh", t.stores[h])
+					progress.Failed++
 					continue stores
 				}
 				t.storeRetries[h]++
-				fmt.Fprintf(os.Stderr, "Got HTTP %d for store %s, batch %d/%d (retry %d, backoff %ds)\n",
+				progress.Retries++
+				tracker.Notify(t.reporter, "Got HTTP %d for store %s, batch %d/%d (retry %d, backoff %ds)",
 					resp.StatusCode, t.stores[h], b+1, len(batches), t.storeRetries[h], t.waitTime)
 
 				// Missing stores make this snapshot incomplete. Never publish the
@@ -243,6 +255,7 @@ stores:
 		refreshedStores++
 		inventory = append(inventory, storeItems...)
 	}
+	progress.Done, progress.Current, progress.Found = len(t.stores), "", len(inventory)
 
 	// An all-missing response could indicate an upstream catalog outage.
 	// Do not replace the entire inventory with an unverified empty snapshot.
@@ -263,15 +276,15 @@ func (t *Tracker) convert(h int, pIn payloadIn) []tracker.InventoryItem {
 		}
 		product, requested := t.products[p.ProductID]
 		if !requested {
-			fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned unrequested product %q for store %s; dropping it\n", p.ProductID, t.stores[h])
+			tracker.Notify(t.reporter, "WARNING: VA ABC returned unrequested product %q for store %s; dropping it", p.ProductID, t.stores[h])
 			continue
 		}
 		if p.StoreInfo.Quantity > tracker.MaxQuantity {
-			fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned implausible quantity %d for product %s at store %s; dropping it\n", p.StoreInfo.Quantity, p.ProductID, t.stores[h])
+			tracker.Notify(t.reporter, "WARNING: VA ABC returned implausible quantity %d for product %s at store %s; dropping it", p.StoreInfo.Quantity, p.ProductID, t.stores[h])
 			continue
 		}
 		if !inVirginia(p.StoreInfo.Latitude, p.StoreInfo.Longitude) {
-			fmt.Fprintf(os.Stderr, "WARNING: VA ABC returned coordinates outside Virginia (%v, %v) for store %s; dropping product %s\n", p.StoreInfo.Latitude, p.StoreInfo.Longitude, t.stores[h], p.ProductID)
+			tracker.Notify(t.reporter, "WARNING: VA ABC returned coordinates outside Virginia (%v, %v) for store %s; dropping product %s", p.StoreInfo.Latitude, p.StoreInfo.Longitude, t.stores[h], p.ProductID)
 			continue
 		}
 

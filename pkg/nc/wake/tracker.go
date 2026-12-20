@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
@@ -52,6 +53,7 @@ type Tracker struct {
 	products        map[string]NCProduct // map of NC code to product info
 	productsToTrack map[string]bool      // specific products to track (nil = track all)
 	client          *http.Client
+	reporter        tracker.Reporter
 }
 
 // New creates a new Wake County ABC tracker
@@ -88,6 +90,9 @@ func New(productsFile string) (*Tracker, error) {
 	t.config.RequestDelay = tracker.FixedDelay(tracker.DefaultWakeDelay)
 	return t, nil
 }
+
+// SetReporter sends progress and notices to r instead of the log.
+func (t *Tracker) SetReporter(r tracker.Reporter) { t.reporter = r }
 
 // SetRequestDelay sets the time between request starts, fixed or random. Searches
 // run in parallel but share this one limit.
@@ -152,11 +157,11 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 	}
 
 	if productsToSearch == 0 {
-		fmt.Fprintf(log.Writer(), "  No products need updating (all data is fresh)\n")
+		t.notice("No products need updating (all data is fresh)")
 		return []tracker.InventoryItem{}, nil
 	}
 
-	fmt.Fprintf(log.Writer(), "  Searching %d/%d products\n", productsToSearch, len(t.products))
+	t.notice("Searching %d/%d products", productsToSearch, len(t.products))
 
 	// Create buffered channel for results
 	results := make(chan result, productsToSearch)
@@ -167,6 +172,40 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 	const maxConcurrent = 3
 	semaphore := make(chan struct{}, maxConcurrent)
 	pacer := tracker.NewPacer(t.config.RequestDelay)
+
+	// Progress: workers announce each search as it starts; the collector
+	// below counts finished ones. Both feed one Progress value.
+	progress := tracker.Progress{Unit: "product", Total: productsToSearch}
+	var progressMu sync.Mutex
+	started := make(chan string, productsToSearch)
+	report := func(update func(*tracker.Progress)) {
+		progressMu.Lock()
+		update(&progress)
+		p := progress
+		progressMu.Unlock()
+		tracker.Report(t.reporter, p)
+	}
+	report(func(*tracker.Progress) {})
+	stopWatching := make(chan struct{})
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		for {
+			select {
+			case name := <-started:
+				report(func(p *tracker.Progress) { p.Requests++; p.Current = name })
+			case <-stopWatching:
+				for { // count searches announced before the stop
+					select {
+					case name := <-started:
+						report(func(p *tracker.Progress) { p.Requests++; p.Current = name })
+					default:
+						return
+					}
+				}
+			}
+		}
+	}()
 
 	// Search by NC Code for each product concurrently
 	for ncCode, product := range t.products {
@@ -184,12 +223,13 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 			defer func() { <-semaphore }() // release semaphore
 
 			pacer.Wait()
+			started <- product.BrandName
 
 			items, err := t.searchProduct(ncCode, product)
 			if err != nil {
-				fmt.Fprintf(log.Writer(), "  ERROR searching %s: %v\n", ncCode, err)
+				t.notice("ERROR searching %s: %v", ncCode, err)
 			} else if len(items) > 0 {
-				fmt.Fprintf(log.Writer(), "  Found %d items for %s (%s)\n", len(items), ncCode, product.BrandName)
+				t.notice("Found %d items for %s (%s)", len(items), ncCode, product.BrandName)
 			}
 
 			if err != nil {
@@ -213,7 +253,12 @@ func (t *Tracker) Track() ([]tracker.InventoryItem, error) {
 				firstErr = res.err
 			}
 		}
+		found, f := len(allItems), failed
+		report(func(p *tracker.Progress) { p.Done++; p.Found = found; p.Failed = f })
 	}
+	close(stopWatching)
+	<-watched
+	report(func(p *tracker.Progress) { p.Current = "" })
 	if failed > 0 {
 		return nil, fmt.Errorf("incomplete refresh: %d of %d products failed: %w", failed, productsToSearch, firstErr)
 	}
@@ -440,4 +485,13 @@ func sanitizeStoreID(address string) string {
 		return street
 	}
 	return "unknown"
+}
+
+// notice reports a message through the reporter, or the log by default.
+func (t *Tracker) notice(format string, args ...any) {
+	if t.reporter == nil {
+		fmt.Fprintf(log.Writer(), "  "+format+"\n", args...)
+		return
+	}
+	t.reporter.Notice(fmt.Sprintf(format, args...))
 }
