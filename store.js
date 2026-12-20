@@ -95,13 +95,15 @@ async function loadStore() {
     renderStore();
 }
 
+const PROGRESS_POLL_MS = 400;
+let overlayTimers = [];
+let overlayStarted = 0;
+
 async function refreshStore() {
     const button = document.getElementById('refresh-button');
     button.disabled = true;
-    const requests = Number(serverStatus?.requestsPerStore) || 0;
-    setStatus(requests > 0
-        ? `Asking VA ABC for this store's inventory (${requests} request${requests === 1 ? '' : 's'}, ${serverStatus.delay} apart)…`
-        : 'Asking VA ABC for this store\'s inventory…');
+    setStatus('');
+    showOverlay();
     document.getElementById('store-page').setAttribute('aria-busy', 'true');
     try {
         const body = await fetchJSON(`/api/va/stores/${encodeURIComponent(storeId)}/refresh`, {
@@ -111,14 +113,127 @@ async function refreshStore() {
         });
         storeItems = applyProductCatalog(itemsForStore(body?.items), productCatalog);
         const when = new Date(body?.refreshedAt);
-        setStatus(`Updated from VA ABC${Number.isFinite(when.getTime()) ? ` at ${when.toLocaleTimeString()}` : ''}: ${storeItems.length} product${storeItems.length === 1 ? '' : 's'} in stock.`);
+        const summary = `${storeItems.length} product${storeItems.length === 1 ? '' : 's'} in stock`;
+        setStatus(`Updated from VA ABC${Number.isFinite(when.getTime()) ? ` at ${when.toLocaleTimeString()}` : ''}: ${summary}.`);
+        finishOverlay(true, `${summary[0].toUpperCase()}${summary.slice(1)}`);
     } catch (error) {
         setStatus(`Refresh failed: ${error.message}`, true);
+        finishOverlay(false, error.message);
     } finally {
         document.getElementById('store-page').removeAttribute('aria-busy');
         button.disabled = false;
         renderStore();
     }
+}
+
+// Shows the refresh overlay and starts asking the server how far it has got.
+function showOverlay() {
+    clearOverlayTimers();
+    const started = Date.now();
+    overlayStarted = started;
+    const total = Number(serverStatus?.requestsPerStore) || 0;
+    document.getElementById('overlay-title').textContent = storeState === 'NC' ? `Refreshing ${storeId}` : `Refreshing Store #${storeId}`;
+    document.getElementById('overlay-spinner').hidden = false;
+    document.getElementById('overlay-icon').hidden = true;
+    document.getElementById('overlay-close').hidden = true;
+    document.getElementById('overlay-note').textContent = '';
+    document.getElementById('refresh-overlay').className = '';
+    renderProgress({ active: true, phase: 'requesting', requests: 0, total, retries: 0 }, started);
+    document.getElementById('refresh-overlay').hidden = false;
+    let latest = null;
+    overlayTimers.push(setInterval(async () => {
+        latest = await pollRefreshProgress() || latest;
+    }, PROGRESS_POLL_MS));
+    overlayTimers.push(setInterval(() => {
+        if (latest) renderProgress(latest, started);
+        else renderElapsed(started, null);
+    }, 250));
+}
+
+// Fetches the server's progress for this store's refresh, or null.
+async function pollRefreshProgress() {
+    try {
+        const progress = await fetchJSON('/api/refresh/progress');
+        if (!progress || progress.active !== true || progress.store !== storeId) return null;
+        renderProgress(progress, null);
+        return progress;
+    } catch (error) {
+        return null;
+    }
+}
+
+// Draws "request X of Y", the progress bar, and the time estimate.
+function renderProgress(progress, started) {
+    const total = Math.max(0, Math.min(1000, Number(progress.total) || 0));
+    const requests = Math.max(0, Math.min(total || 1000, Number(progress.requests) || 0));
+    const retries = Math.max(0, Number(progress.retries) || 0);
+    let step;
+    let percent;
+    if (progress.phase === 'saving') {
+        step = 'Saving to inventory-va.json…';
+        percent = 100;
+    } else if (requests === 0) {
+        step = 'Connecting to VA ABC…';
+        percent = 0;
+    } else {
+        step = total > 0 ? `Sending request ${requests} of ${total} to VA ABC` : `Sending request ${requests} to VA ABC`;
+        // A request is half done while it is in flight.
+        percent = total > 0 ? Math.round(((requests - 0.5) / total) * 95) : 0;
+    }
+    document.getElementById('overlay-step').textContent = step;
+    const bar = document.getElementById('overlay-bar');
+    bar.setAttribute('aria-valuenow', String(percent));
+    document.getElementById('overlay-fill').style.width = `${percent}%`;
+    document.getElementById('overlay-note').textContent = retries > 0
+        ? `VA ABC returned an error; retrying with a longer wait (${retries} ${retries === 1 ? 'retry' : 'retries'} so far).`
+        : '';
+    const average = Number(serverStatus?.delayAverageMs) || 1000;
+    const left = progress.phase === 'saving' || total === 0 ? null : Math.max(1, Math.round(((total - requests) * average + 1000) / 1000));
+    const startedAt = started ?? (Date.parse(progress.started) || null);
+    if (startedAt) renderElapsed(startedAt, left);
+}
+
+function renderElapsed(started, secondsLeft) {
+    const elapsed = Math.max(0, Math.round((Date.now() - started) / 1000));
+    document.getElementById('overlay-time').textContent = secondsLeft === null
+        ? `${elapsed} s elapsed`
+        : `${elapsed} s elapsed · about ${secondsLeft} s left`;
+}
+
+// Shows the result. Success closes by itself; an error waits for Close.
+function finishOverlay(ok, message) {
+    clearOverlayTimers();
+    document.getElementById('overlay-spinner').hidden = true;
+    const icon = document.getElementById('overlay-icon');
+    icon.hidden = false;
+    icon.textContent = ok ? '✓' : '✕';
+    document.getElementById('refresh-overlay').className = ok ? 'overlay-done' : 'overlay-failed';
+    const name = storeState === 'NC' ? storeId : `Store #${storeId}`;
+    document.getElementById('overlay-title').textContent = ok ? `${name} updated` : 'Refresh failed';
+    document.getElementById('overlay-step').textContent = message;
+    const seconds = Math.max(0, Math.round((Date.now() - overlayStarted) / 1000));
+    document.getElementById('overlay-time').textContent = ok ? `Finished in ${seconds} s` : `Stopped after ${seconds} s`;
+    document.getElementById('overlay-note').textContent = ok ? '' : 'The saved inventory was not changed.';
+    if (ok) {
+        document.getElementById('overlay-fill').style.width = '100%';
+        document.getElementById('overlay-bar').setAttribute('aria-valuenow', '100');
+        overlayTimers.push(setTimeout(hideOverlay, 1500));
+    } else {
+        const close = document.getElementById('overlay-close');
+        close.hidden = false;
+        close.focus();
+    }
+}
+
+function hideOverlay() {
+    clearOverlayTimers();
+    document.getElementById('refresh-overlay').hidden = true;
+    document.getElementById('refresh-button').focus();
+}
+
+function clearOverlayTimers() {
+    overlayTimers.forEach(timer => { clearInterval(timer); clearTimeout(timer); });
+    overlayTimers = [];
 }
 
 function setStatus(message, isError = false) {
@@ -219,6 +334,11 @@ function startStorePage() {
         return;
     }
     document.getElementById('refresh-button').addEventListener('click', refreshStore);
+    document.getElementById('overlay-close').addEventListener('click', hideOverlay);
+    document.addEventListener('keydown', event => {
+        const overlay = document.getElementById('refresh-overlay');
+        if (event.key === 'Escape' && !overlay.hidden && !document.getElementById('overlay-close').hidden) hideOverlay();
+    });
     document.getElementById('store-search').addEventListener('input', event => {
         storeSearch = String(event.target.value || '');
         renderStore();
