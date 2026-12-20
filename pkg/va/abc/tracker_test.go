@@ -205,7 +205,7 @@ func TestRequestDelaySpacesStoreRequests(t *testing.T) {
 		return response(200, `{"products":[]}`), nil
 	})
 	tr := testTracker([]string{"1", "2", "3"})
-	if err := tr.SetRequestDelay(tracker.MinRequestDelay); err != nil {
+	if err := tr.SetRequestDelay(tracker.FixedDelay(tracker.MinRequestDelay)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tr.Track(); err != nil {
@@ -229,10 +229,10 @@ func TestRequestDelayDefaultsAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tr.RequestDelay() != tracker.DefaultVADelay {
+	if tr.RequestDelay() != tracker.FixedDelay(tracker.DefaultVADelay) {
 		t.Fatalf("default delay %v, want %v", tr.RequestDelay(), tracker.DefaultVADelay)
 	}
-	if err := tr.SetRequestDelay(time.Millisecond); err == nil || tr.RequestDelay() != tracker.DefaultVADelay {
+	if err := tr.SetRequestDelay(tracker.FixedDelay(time.Millisecond)); err == nil || tr.RequestDelay() != tracker.FixedDelay(tracker.DefaultVADelay) {
 		t.Fatalf("1ms accepted or changed the delay: err=%v delay=%v", err, tr.RequestDelay())
 	}
 }

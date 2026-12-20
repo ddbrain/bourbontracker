@@ -85,22 +85,22 @@ func New(productsFile string) (*Tracker, error) {
 		productsToTrack: nil, // nil means track all products
 		client:          client,
 	}
-	t.config.RequestDelay = tracker.DefaultWakeDelay
+	t.config.RequestDelay = tracker.FixedDelay(tracker.DefaultWakeDelay)
 	return t, nil
 }
 
-// SetRequestDelay sets the minimum time between request starts. Searches
+// SetRequestDelay sets the time between request starts, fixed or random. Searches
 // run in parallel but share this one limit.
-func (t *Tracker) SetRequestDelay(d time.Duration) error {
-	if err := tracker.ValidateRequestDelay(d); err != nil {
+func (t *Tracker) SetRequestDelay(d tracker.Delay) error {
+	if err := d.Validate(); err != nil {
 		return err
 	}
 	t.config.RequestDelay = d
 	return nil
 }
 
-// RequestDelay returns the minimum time between request starts.
-func (t *Tracker) RequestDelay() time.Duration { return t.config.RequestDelay }
+// RequestDelay returns the time between request starts.
+func (t *Tracker) RequestDelay() tracker.Delay { return t.config.RequestDelay }
 
 // SetProductsToTrack sets specific products to track (by NC Code)
 // Calling this with nil or an empty slice selects no products. A new tracker

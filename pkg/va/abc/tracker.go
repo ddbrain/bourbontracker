@@ -62,7 +62,7 @@ func New(storesFile, productsFile string) (*Tracker, error) {
 		storeRetries: make(map[int]int),
 		waitTime:     1,
 	}
-	t.config.RequestDelay = tracker.DefaultVADelay
+	t.config.RequestDelay = tracker.FixedDelay(tracker.DefaultVADelay)
 
 	// Load stores
 	if err := t.loadStores(storesFile); err != nil {
@@ -119,17 +119,17 @@ func (t *Tracker) Name() string {
 	return "VA ABC"
 }
 
-// SetRequestDelay sets the minimum time between request starts.
-func (t *Tracker) SetRequestDelay(d time.Duration) error {
-	if err := tracker.ValidateRequestDelay(d); err != nil {
+// SetRequestDelay sets the time between request starts, fixed or random.
+func (t *Tracker) SetRequestDelay(d tracker.Delay) error {
+	if err := d.Validate(); err != nil {
 		return err
 	}
 	t.config.RequestDelay = d
 	return nil
 }
 
-// RequestDelay returns the minimum time between request starts.
-func (t *Tracker) RequestDelay() time.Duration { return t.config.RequestDelay }
+// RequestDelay returns the time between request starts.
+func (t *Tracker) RequestDelay() tracker.Delay { return t.config.RequestDelay }
 
 // SetBatchSize sets how many product codes go in one request (1 to MaxBatchSize).
 func (t *Tracker) SetBatchSize(n int) error {
