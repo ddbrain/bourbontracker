@@ -122,4 +122,7 @@ func TestRetiredProductsAreNotRequested(t *testing.T) {
 	if len(items) != 1 || items[0].Size != "750ml" || items[0].Category != "AMERICAN WHISKEY" || !items[0].Rare {
 		t.Fatalf("size/category/rare not carried into inventory: %+v", items)
 	}
+	if items[0].StoreURL != "https://www.abc.virginia.gov/stores/32" {
+		t.Fatalf("store link %q", items[0].StoreURL)
+	}
 }

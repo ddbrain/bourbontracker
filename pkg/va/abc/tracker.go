@@ -286,7 +286,8 @@ func (t *Tracker) convert(h int, pIn payloadIn) []tracker.InventoryItem {
 			},
 			Quantity: p.StoreInfo.Quantity,
 			StoreID:  strconv.Itoa(storeID),
-			StoreURL: fmt.Sprintf("https://www.abc.virginia.gov/stores/store-%d", storeID),
+			// VA ABC's own store link (the API's "url" field is "/stores/32").
+			StoreURL: fmt.Sprintf("https://www.abc.virginia.gov/stores/%d", storeID),
 			State:    "VA",
 			County:   "",
 			Size:     product.Size,
