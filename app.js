@@ -162,14 +162,17 @@ async function loadInventory() {
         await setDefaultRegionByLocation();
         if (request !== inventoryRequest) return;
 
-        // Load inventory based on selected region
+        // Load inventory based on selected region. The files change after
+        // every tracker run, so always ask the server whether they changed
+        // instead of reusing a cached copy.
+        const fetchInventory = (file) => fetch(file, { cache: 'no-cache' });
         let inventory = [];
 
         if (selectedRegion === 'all') {
             // Load both VA and NC inventories
             const [vaResponse, ncResponse] = await Promise.all([
-                fetch('inventory-va.json'),
-                fetch('inventory-nc.json')
+                fetchInventory('inventory-va.json'),
+                fetchInventory('inventory-nc.json')
             ]);
 
             if (!vaResponse.ok && !ncResponse.ok) {
@@ -181,13 +184,13 @@ async function loadInventory() {
 
             inventory = [...vaInventory, ...ncInventory];
         } else if (selectedRegion === 'VA') {
-            const response = await fetch('inventory-va.json');
+            const response = await fetchInventory('inventory-va.json');
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
             inventory = await response.json();
         } else if (selectedRegion === 'NC') {
-            const response = await fetch('inventory-nc.json');
+            const response = await fetchInventory('inventory-nc.json');
             if (!response.ok) {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
