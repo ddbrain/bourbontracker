@@ -235,3 +235,50 @@ func TestWakeRequestDelayValidation(t *testing.T) {
 		t.Fatalf("2s rejected: err=%v", err)
 	}
 }
+
+type recordingReporter struct {
+	mu       sync.Mutex
+	progress []tracker.Progress
+	notices  []string
+}
+
+func (r *recordingReporter) Progress(p tracker.Progress) {
+	r.mu.Lock()
+	r.progress = append(r.progress, p)
+	r.mu.Unlock()
+}
+
+func (r *recordingReporter) Notice(msg string) {
+	r.mu.Lock()
+	r.notices = append(r.notices, msg)
+	r.mu.Unlock()
+}
+
+func TestTrackReportsProductProgress(t *testing.T) {
+	products := map[string]NCProduct{}
+	for i := 0; i < 7; i++ {
+		products[fmt.Sprint(i)] = NCProduct{BrandName: fmt.Sprintf("Bottle %d", i)}
+	}
+	tr := &Tracker{products: products, client: &http.Client{Transport: stubTransport(func(r *http.Request) (*http.Response, error) {
+		return response(200, noMatchHTML), nil
+	})}}
+	tr.config.RequestDelay = tracker.Delay{}
+	rec := &recordingReporter{}
+	tr.SetReporter(rec)
+	if _, err := tr.Track(); err != nil {
+		t.Fatal(err)
+	}
+	last := rec.progress[len(rec.progress)-1]
+	if last.Unit != "product" || last.Done != 7 || last.Total != 7 || last.Requests != 7 || last.Current != "" {
+		t.Fatalf("final progress %+v", last)
+	}
+	sawName := false
+	for _, p := range rec.progress {
+		if strings.HasPrefix(p.Current, "Bottle ") {
+			sawName = true
+		}
+	}
+	if !sawName || !strings.Contains(strings.Join(rec.notices, "\n"), "Searching 7/7 products") {
+		t.Fatalf("progress names or notices missing: %+v %q", rec.progress, rec.notices)
+	}
+}

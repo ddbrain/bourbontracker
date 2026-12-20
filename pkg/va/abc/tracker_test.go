@@ -7,6 +7,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -352,5 +353,68 @@ func TestSetBatchSizeBounds(t *testing.T) {
 	}
 	if err := tr.SetBatchSize(MaxBatchSize); err != nil {
 		t.Fatal(err)
+	}
+}
+
+type recordingReporter struct {
+	mu       sync.Mutex
+	progress []tracker.Progress
+	notices  []string
+}
+
+func (r *recordingReporter) Progress(p tracker.Progress) {
+	r.mu.Lock()
+	r.progress = append(r.progress, p)
+	r.mu.Unlock()
+}
+
+func (r *recordingReporter) Notice(msg string) {
+	r.mu.Lock()
+	r.notices = append(r.notices, msg)
+	r.mu.Unlock()
+}
+
+func TestTrackReportsProgressAndNotices(t *testing.T) {
+	body, err := os.ReadFile("testdata/nonexistent-store.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failedOnce := false
+	stubHTTP(t, func(r *http.Request) (*http.Response, error) {
+		switch store := r.URL.Query().Get("storeNumbers"); {
+		case store == "325":
+			return response(400, string(body)), nil
+		case store == "3" && !failedOnce:
+			failedOnce = true
+			return response(503, "busy"), nil
+		}
+		return response(200, `{"products":[{"productId":"P","storeInfo":{"latitude":37.54,"longitude":-77.43,"quantity":7}}]}`), nil
+	})
+	rec := &recordingReporter{}
+	tr := testTracker([]string{"1", "325", "3"})
+	tr.SetReporter(rec)
+	items, err := tr.Track()
+	if err != nil || len(items) != 2 {
+		t.Fatalf("items=%v err=%v", items, err)
+	}
+
+	last := rec.progress[len(rec.progress)-1]
+	want := tracker.Progress{Unit: "store", Done: 3, Total: 3, Requests: 4, Found: 2, Failed: 1, Retries: 1}
+	if last != want {
+		t.Fatalf("final progress %+v, want %+v", last, want)
+	}
+	sawStore := map[string]bool{}
+	for _, p := range rec.progress {
+		sawStore[p.Current] = true
+		if p.Done > p.Total || p.Unit != "store" {
+			t.Fatalf("bad progress %+v", p)
+		}
+	}
+	if !sawStore["1"] || !sawStore["325"] || !sawStore["3"] {
+		t.Fatalf("stores not reported as current: %v", sawStore)
+	}
+	notices := strings.Join(rec.notices, "\n")
+	if !strings.Contains(notices, "store 325 does not exist") || !strings.Contains(notices, "Got HTTP 503 for store 3") {
+		t.Fatalf("notices not sent to the reporter: %q", notices)
 	}
 }
