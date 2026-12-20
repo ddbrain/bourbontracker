@@ -245,27 +245,6 @@ test('store popups render scraped inventory fields as text, not HTML', () => {
     assert.equal(links[0].href, 'https://wakeabc.com/search-our-inventory/');
 });
 
-test('product IDs that name Object.prototype members do not pollute prototypes', async () => {
-    const app = application(async () => response([
-        inventoryItem('VA', '__proto__'),
-        inventoryItem('VA', 'constructor'),
-        inventoryItem('VA', 'toString'),
-        inventoryItem('VA', 'normal')
-    ]));
-    await app.run('loadInventory()');
-    assert.equal(app.run('({}).count'), undefined, 'Object.prototype gained a count property');
-    assert.equal(app.run('({}).quantity'), undefined, 'Object.prototype gained a quantity property');
-    assert.equal(app.run('typeof ({}).toString'), 'function');
-    assert.equal(app.run('JSON.stringify(Object.keys(allProducts).sort())'), '["__proto__","constructor","normal","toString"]');
-    assert.equal(app.run("allProducts['__proto__'].count"), 1);
-});
-
-test('index.html has no inline scripts or event handler attributes', () => {
-    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, 'inline <script> without src');
-    assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'inline on* event handler attribute');
-    assert.match(html, /<script src="app.js"><\/script>/);
-});
-
 test('store popups show valid prices and skip bad ones', () => {
     const app = application(async () => response([]));
     let rendered;
@@ -287,4 +266,25 @@ test('store popups show valid prices and skip bad ones', () => {
     walk(rendered);
     assert.equal(texts.filter(text => text === 'Price:').length, 1, 'only the valid price is shown');
     assert.ok(texts.includes('$82.99'));
+});
+
+test('product IDs that name Object.prototype members do not pollute prototypes', async () => {
+    const app = application(async () => response([
+        inventoryItem('VA', '__proto__'),
+        inventoryItem('VA', 'constructor'),
+        inventoryItem('VA', 'toString'),
+        inventoryItem('VA', 'normal')
+    ]));
+    await app.run('loadInventory()');
+    assert.equal(app.run('({}).count'), undefined, 'Object.prototype gained a count property');
+    assert.equal(app.run('({}).quantity'), undefined, 'Object.prototype gained a quantity property');
+    assert.equal(app.run('typeof ({}).toString'), 'function');
+    assert.equal(app.run('JSON.stringify(Object.keys(allProducts).sort())'), '["__proto__","constructor","normal","toString"]');
+    assert.equal(app.run("allProducts['__proto__'].count"), 1);
+});
+
+test('index.html has no inline scripts or event handler attributes', () => {
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, 'inline <script> without src');
+    assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'inline on* event handler attribute');
+    assert.match(html, /<script src="app.js"><\/script>/);
 });
