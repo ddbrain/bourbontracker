@@ -16,7 +16,7 @@ func TestEmailBodies(t *testing.T) {
 		SubscriberID: "user1",
 		TotalChanges: 2,
 		Items: []tracker.InventoryItem{
-			{ProductName: "Blanton's Gold", StoreID: "32", Quantity: 3, State: "VA", StoreURL: "https://www.abc.virginia.gov/stores/store-32"},
+			{ProductName: "Blanton's Gold", StoreID: "32", Quantity: 3, State: "VA", StoreURL: "https://www.abc.virginia.gov/stores/32"},
 			{ProductName: `<script>alert(1)</script>`, StoreID: "7200 Sandy Fork Rd. Raleigh, NC 27609", Quantity: 1, State: "NC", County: "Wake", StoreURL: "javascript:alert(1)"},
 		},
 		Timestamp: "now",
