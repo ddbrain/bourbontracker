@@ -15,6 +15,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <link rel="alternate icon" href="favicon.svg">
     <link rel="apple-touch-icon" href="logo-icon.svg">
+    <link rel="stylesheet" href="site-nav.css">
     <style>
         * {
             margin: 0;
@@ -46,8 +47,6 @@
             gap: 14px;
             flex-shrink: 0;
         }
-
-        #products-link { margin-left: auto; color: white; font-weight: 600; white-space: nowrap; }
 
         #header-logo {
             width: 50px;
@@ -657,7 +656,14 @@
             <h1>Cask Watch</h1>
             <p>Find rare spirits in Virginia &amp; Wake County, NC</p>
         </div>
-        <a id="products-link" href="products.html">Products</a>
+        <nav class="site-nav" aria-label="Site">
+            <button type="button" id="nav-toggle" aria-expanded="false" aria-controls="site-nav-menu" aria-label="Menu"><span></span><span></span><span></span></button>
+            <ul id="site-nav-menu">
+                <li><a id="nav-map" href="index.html?view=map" data-view="map" aria-current="page">Map</a></li>
+                <li><a id="nav-list" href="index.html?view=list" data-view="list">List</a></li>
+                <li><a id="nav-products" href="products.html">Products</a></li>
+            </ul>
+        </nav>
     </div>
 
     <div id="stats" role="status" aria-label="Current inventory results">

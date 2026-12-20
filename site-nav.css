@@ -1,0 +1,47 @@
+/* Site navigation shared by index.html, store.html and products.html.
+   Links sit at the top right; at 760px and narrower they fold into a menu button. */
+.site-nav { margin-left: auto; position: relative; z-index: 20; flex-shrink: 0; }
+#site-nav-menu { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; }
+#site-nav-menu a {
+    display: block;
+    padding: 8px 12px;
+    border-radius: 6px;
+    color: white;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+#site-nav-menu a:hover { background: rgba(255, 255, 255, 0.12); }
+#site-nav-menu a[aria-current="page"] { background: rgba(255, 255, 255, 0.2); }
+#nav-toggle {
+    display: none;
+    width: 44px;
+    height: 44px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 8px;
+    background: transparent;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 5px;
+}
+#nav-toggle span { display: block; width: 20px; height: 2px; border-radius: 1px; background: white; }
+#nav-toggle[aria-expanded="true"] { background: rgba(255, 255, 255, 0.15); }
+@media (max-width: 760px) {
+    #nav-toggle { display: inline-flex; }
+    #site-nav-menu {
+        display: none;
+        position: absolute;
+        right: 0;
+        top: calc(100% + 8px);
+        min-width: 190px;
+        flex-direction: column;
+        padding: 6px;
+        border-radius: 8px;
+        background: #2c3e50;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    }
+    #nav-toggle[aria-expanded="true"] + #site-nav-menu { display: flex; }
+    #site-nav-menu a { padding: 12px 14px; }
+}

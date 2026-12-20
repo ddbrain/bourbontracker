@@ -87,3 +87,29 @@ function storePageUrl(item) {
     if ((state !== 'VA' && state !== 'NC') || !id || id.length > 120) return null;
     return `store.html?${new URLSearchParams({ state, id })}`;
 }
+
+// Header navigation: links at the top right, folded into a menu button on
+// narrow screens (site-nav.css). The button opens and closes the menu; Escape,
+// a click outside it or choosing a link closes it.
+function setupSiteNav() {
+    const toggle = document.getElementById('nav-toggle');
+    const menu = document.getElementById('site-nav-menu');
+    if (!toggle || !menu) return;
+    const isOpen = () => toggle.getAttribute('aria-expanded') === 'true';
+    const setOpen = open => toggle.setAttribute('aria-expanded', String(open));
+    toggle.addEventListener('click', () => setOpen(!isOpen()));
+    menu.addEventListener('click', event => {
+        if (event.target?.closest?.('a')) setOpen(false);
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && isOpen()) {
+            setOpen(false);
+            toggle.focus?.();
+        }
+    });
+    document.addEventListener('click', event => {
+        if (isOpen() && event.target !== toggle && !toggle.contains?.(event.target) && !menu.contains?.(event.target)) {
+            setOpen(false);
+        }
+    });
+}
