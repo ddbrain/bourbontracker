@@ -578,3 +578,23 @@ test('list sorting is reused until the rows or the sort change', async () => {
     app.run('applyFilters()');
     assert.notEqual(app.run('sortedForList(lastFiltered)'), first, 'new filter results are sorted again');
 });
+
+test('size filter lists sizes smallest first and filters by exact size', async () => {
+    const item = (id, size) => ({ ...inventoryItem('VA', id, id), 'bt.size': size, 'geo.location': { lat: 37 + Number(id) / 10, lon: -78.6 } });
+    const app = application(async url => url.includes('products.json') ? { ok: false } : response([
+        item('1', '1.75L'), item('2', '750ml'), item('3', '375ml'), item('4', '1L'), item('5', '750ml'),
+        item('6', '<b>odd</b>'), { ...inventoryItem('VA', '7', '7'), 'geo.location': { lat: 37.7, lon: -78.6 } } // no size
+    ]));
+    await app.run('loadInventory()');
+    const select = app.getElement('size-select');
+    assert.deepEqual(select.children.map(o => o.value), ['all', '375ml', '750ml', '1L', '1.75L', '<b>odd</b>']);
+    assert.equal(select.children[5].innerHTML, '', 'sizes are text, not HTML');
+    select.value = '750ml';
+    app.run('filterByDetails()');
+    assert.equal(app.run('markers.length'), 2);
+    assert.equal(app.run('Object.keys(window.filteredProducts).sort().join()'), '2,5');
+    app.run('resetFilters()');
+    assert.equal(app.run('selectedSize'), 'all');
+    assert.equal(select.value, 'all');
+    assert.equal(app.run('markers.length'), 7);
+});

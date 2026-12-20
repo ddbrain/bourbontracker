@@ -165,7 +165,7 @@ pkg/
 - **IP Geolocation**: Auto-selects closest region using ipapi.co
 - **Region Filtering**: VA vs NC-Wake County
 - **Product Filtering**: Multi-select dropdown with normalized names
-- **Detail Filters** (VA only, hidden for NC): rare only, category (built from loaded inventory), min/max price; `matchesDetailFilters()` applies to both markers and the product list
+- **Detail Filters** (VA only, hidden for NC): rare only, category and size (menus built from loaded inventory by `populateDetailSelectors()`; sizes sorted by ml), min/max price; `matchesDetailFilters()` applies to both markers and the product list
 - **List View**: `setView()` toggles map/list (remembered in localStorage); `renderList()` draws at most 1,000 rows, all values as text. With no API key or a Maps load/auth failure, `useListOnly()` loads inventory into the list
 - **Zip Search**: `filterByLocation()` looks zips up in `zip-centroids.json` (Census ZCTA centroids, built by `scripts/build-zip-centroids.py`; validated on load) so zips never leave the browser; radius filter + distance sort/column
 - **Store Grouping**: Multiple products at same location collapsed into one marker
