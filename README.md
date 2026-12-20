@@ -100,7 +100,7 @@ An array of products. Only `code` (VA ABC's 6-digit product code) and `name` are
 - `status: "retired"` keeps the entry for the record but stops requesting it.
 - `keep: true` marks a code you never want suggested for retirement (e.g. lottery bottles).
 - `rare: true` marks a hard-to-find bottle (allocated, limited or lottery releases). You set it; price-list updates never change it. See [Rare bottles](#rare-bottles).
-- `size`, `category` and `rare` are copied into inventory records as `bt.size` / `bt.category` / `bt.rare`.
+- `size`, `category`, `rare` and `price` are copied into inventory records as `bt.size` / `bt.category` / `bt.rare` / `bt.price`. The report and map show the price; the report takes it from the current `products.json`, the map from the last pull.
 - The original format, an object of code to name (`{"018006": "Buffalo Trace"}`), still works.
 - Codes must be 6 digits and unique; unknown fields are rejected to catch typos.
 
