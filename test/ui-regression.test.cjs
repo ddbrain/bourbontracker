@@ -603,3 +603,18 @@ test('size filter lists sizes smallest first and filters by exact size', async (
     assert.equal(select.value, 'all');
     assert.equal(app.run('markers.length'), 7);
 });
+
+test('the product search matches VA product codes and shows them', async () => {
+    const app = application(async url => response(url.includes('-va.')
+        ? [inventoryItem('VA', '016850'), inventoryItem('VA', '018006', '101')]
+        : []));
+    await app.run('loadInventory()');
+    const search = app.getElement('product-search');
+    assert.match(search.placeholder, /by name or code/);
+    search.value = '016850';
+    app.run("handleProductSearch({ target: document.getElementById('product-search') })");
+    const labels = app.getElement('product-dropdown').children
+        .filter(child => child.className === 'product-option')
+        .map(option => option.children[1].textContent);
+    assert.deepEqual(labels, ['VA product 016850 · 016850 (3 bottles at 1 location)']);
+});

@@ -354,7 +354,7 @@ function updateProductList() {
     // Update placeholder
     const searchInput = document.getElementById('product-search');
     const productCount = Object.keys(filteredProducts).length;
-    searchInput.placeholder = `Search ${productCount} product${productCount !== 1 ? 's' : ''}…`;
+    searchInput.placeholder = `Search ${productCount} product${productCount !== 1 ? 's' : ''} by name or code…`;
 
     // Refresh the dropdown if it's open
     if (document.getElementById('product-dropdown').style.display === 'block') {
@@ -424,7 +424,9 @@ function handleProductSearch(e) {
 
         const label = document.createElement('span');
         label.className = 'product-option-label';
-        label.textContent = `${info.name} (${info.quantity} bottle${info.quantity !== 1 ? 's' : ''} at ${info.count} location${info.count !== 1 ? 's' : ''})`;
+        // VA product codes are shown so a search by code visibly matches (NC IDs are internal).
+        const code = /^[0-9]{6}$/.test(productId) ? ` · ${productId}` : '';
+        label.textContent = `${info.name}${code} (${info.quantity} bottle${info.quantity !== 1 ? 's' : ''} at ${info.count} location${info.count !== 1 ? 's' : ''})`;
 
         option.appendChild(checkbox);
         option.appendChild(label);
