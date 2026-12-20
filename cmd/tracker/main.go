@@ -26,9 +26,9 @@ var (
 	outputNCFile   = flag.String("output-nc", "inventory-nc.json", "Path to NC output JSON file")
 	enableVA       = flag.Bool("va", true, "Enable Virginia ABC tracker")
 	enableWake     = flag.Bool("wake", false, "Enable Wake County NC tracker")
-	vaDelay        = flag.Duration("va-delay", tracker.DefaultVADelay, "Minimum time between VA ABC request starts, e.g. 750ms or 2s (minimum 100ms)")
+	vaDelay        = delayFlag("va-delay", tracker.DefaultVADelay, "Time between VA ABC request starts: fixed, e.g. 2s, or a random range, e.g. 1s-3s (minimum 100ms)")
 	vaBatchSize    = flag.Int("va-batch-size", vaabc.DefaultBatchSize, "VA ABC product codes per request (1-200); lower it if VA ABC rejects long requests")
-	wakeDelay      = flag.Duration("wake-delay", tracker.DefaultWakeDelay, "Minimum time between wakeabc.com request starts, e.g. 1s (minimum 100ms)")
+	wakeDelay      = delayFlag("wake-delay", tracker.DefaultWakeDelay, "Time between wakeabc.com request starts: fixed, e.g. 2s, or a random range, e.g. 1s-3s (minimum 100ms)")
 	showReport     = flag.Bool("report", false, "Print a text report of the inventory files (with -va=false and no -wake, makes no network requests)")
 	reportProduct  = flag.String("report-product", "", "Report only products whose name or ID contains this text (case-insensitive)")
 	reportListing  = flag.String("report-listing", "", "Report only this NC listing type, e.g. Allocation (excludes VA)")
@@ -98,7 +98,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, " (%d retired, skipped)", n)
 		}
 		fmt.Fprintln(os.Stderr)
-		fmt.Fprintf(os.Stderr, "  Request delay: %v\n", va.RequestDelay())
+		fmt.Fprintf(os.Stderr, "  Request delay: %s\n", describeDelay(va.RequestDelay()))
 		fmt.Fprintf(os.Stderr, "  Requests: %d (%d per store)\n", va.StoreCount()*va.RequestsPerStore(), va.RequestsPerStore())
 
 		startTime := time.Now()
@@ -148,7 +148,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Running %s tracker...\n", wakeTracker.Name())
 		fmt.Fprintf(os.Stderr, "  Stores: %d\n", wakeTracker.StoreCount())
 		fmt.Fprintf(os.Stderr, "  Products: %d (updating %d)\n", len(wakeTracker.ProductCodes()), len(productsToUpdate))
-		fmt.Fprintf(os.Stderr, "  Request delay: %v\n", wakeTracker.RequestDelay())
+		fmt.Fprintf(os.Stderr, "  Request delay: %s\n", describeDelay(wakeTracker.RequestDelay()))
 
 		startTime := time.Now()
 		items, err := wakeTracker.Track()
@@ -198,6 +198,21 @@ func main() {
 			log.Fatalf("Failed to print report: %v", err)
 		}
 	}
+}
+
+// delayFlag defines a request-delay flag that accepts "2s" or "1s-3s".
+func delayFlag(name string, def time.Duration, usage string) *tracker.Delay {
+	d := tracker.FixedDelay(def)
+	flag.Var(&d, name, usage)
+	return &d
+}
+
+// describeDelay prints a delay for the run header.
+func describeDelay(d tracker.Delay) string {
+	if d.Random() {
+		return fmt.Sprintf("random %v to %v", d.Min, d.Max)
+	}
+	return d.Min.String()
 }
 
 // printReport reads the VA and NC inventory files, whether or not this run

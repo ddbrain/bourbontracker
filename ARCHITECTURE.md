@@ -75,7 +75,7 @@ type InventoryItem struct {
 
 **Implementation:**
 - HTTP requests with User-Agent headers
-- At least 500ms between request starts by default (`-va-delay`)
+- 1s between request starts by default (`-va-delay`; fixed such as `2s`, or a random range such as `1s-3s`)
 - Exponential backoff for failed requests
 - Skip stores after 5 failed attempts
 

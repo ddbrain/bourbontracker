@@ -53,8 +53,9 @@ go build -o tracker ./cmd/tracker
 ./tracker -fetch=false -report -report-rare
 ./tracker -fetch=false -report -report-category scotch -report-size 750ml
 
-# Override request delays (minimum time between request starts)
-./tracker -va-delay 1s -wake -wake-delay 750ms
+# Override request delays (default 1s): fixed, or a random range per request
+./tracker -va-delay 2s
+./tracker -va-delay 1s-3s -wake -wake-delay 1s-3s
 
 # VA ABC product codes per request (default and maximum 200).
 # Each store takes one request per batch; lower it if VA ABC rejects long requests.
@@ -139,7 +140,7 @@ pkg/
    - Stale tracking (`pkg/va/abc/stale.go`): the API echoes unknown codes with quantity 0, so it can't detect retired codes. After each complete pull `va-product-status.json` records last-in-stock per code (any store, any pull size counts); only pulls of >= `-stale-min-stores` (default 50) stores count as evidence of absence, and the stale span is measured between those wide pulls; `-review-stale` (TTY only, no network) lets the user retire or keep candidates. Pulls must never edit `products.json` or prompt.
    - Queries API: `https://www.abc.virginia.gov/webapi/inventory/mystore`
    - Product codes sent in sorted batches of up to 200 per request (`-va-batch-size`); a store counts only when all its batches succeed
-   - At least 500ms between request starts (`-va-delay`, `tracker.Pacer`), exponential backoff on errors
+   - 1s between request starts by default (`-va-delay`, fixed `2s` or random range `1s-3s`; `tracker.Delay` / `tracker.Pacer`), exponential backoff on errors
    - Skips stores after 5 consecutive failures
    - Returns coordinates from API
 

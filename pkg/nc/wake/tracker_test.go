@@ -211,7 +211,7 @@ func TestParallelSearchesShareOneRequestDelay(t *testing.T) {
 		mu.Unlock()
 		return response(200, noMatchHTML), nil
 	})}}
-	if err := tr.SetRequestDelay(tracker.MinRequestDelay); err != nil {
+	if err := tr.SetRequestDelay(tracker.FixedDelay(tracker.MinRequestDelay)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tr.Track(); err != nil {
@@ -227,11 +227,11 @@ func TestParallelSearchesShareOneRequestDelay(t *testing.T) {
 
 func TestWakeRequestDelayValidation(t *testing.T) {
 	tr := &Tracker{}
-	tr.config.RequestDelay = tracker.DefaultWakeDelay
-	if err := tr.SetRequestDelay(10 * time.Millisecond); err == nil || tr.RequestDelay() != tracker.DefaultWakeDelay {
+	tr.config.RequestDelay = tracker.FixedDelay(tracker.DefaultWakeDelay)
+	if err := tr.SetRequestDelay(tracker.FixedDelay(10 * time.Millisecond)); err == nil || tr.RequestDelay() != tracker.FixedDelay(tracker.DefaultWakeDelay) {
 		t.Fatalf("10ms accepted or changed the delay: err=%v", err)
 	}
-	if err := tr.SetRequestDelay(2 * time.Second); err != nil || tr.RequestDelay() != 2*time.Second {
+	if err := tr.SetRequestDelay(tracker.FixedDelay(2 * time.Second)); err != nil || tr.RequestDelay() != tracker.FixedDelay(2*time.Second) {
 		t.Fatalf("2s rejected: err=%v", err)
 	}
 }

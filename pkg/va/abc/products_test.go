@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/ddbrain/bourbontracker/pkg/tracker"
 )
 
 func TestParseLegacyProducts(t *testing.T) {
@@ -105,7 +107,7 @@ func TestRetiredProductsAreNotRequested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr.config.RequestDelay = 0
+	tr.config.RequestDelay = tracker.Delay{}
 	if tr.RetiredCount() != 1 || len(tr.ProductCodes()) != 1 {
 		t.Fatalf("retired=%d active=%v", tr.RetiredCount(), tr.ProductCodes())
 	}

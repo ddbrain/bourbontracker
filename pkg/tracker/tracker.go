@@ -52,9 +52,9 @@ const MaxQuantity = 10000
 
 // Config holds common configuration for all trackers
 type Config struct {
-	// RequestDelay is the minimum time between request starts (see Pacer).
-	// Each tracker sets its own default.
-	RequestDelay time.Duration
+	// RequestDelay is the time between request starts, fixed or random
+	// (see Pacer). Each tracker sets its own default.
+	RequestDelay Delay
 
 	// MaxRetries is the maximum number of retries per store
 	MaxRetries int
