@@ -564,3 +564,17 @@ test('without a Maps API key the inventory still loads in the list view', async 
     app.run("setView('map')");
     assert.equal(app.run('currentView'), 'list', 'the map cannot be chosen without a key');
 });
+
+test('list sorting is reused until the rows or the sort change', async () => {
+    const app = application(async url => url.includes('products.json') ? { ok: false } : response([
+        { ...inventoryItem('VA', 'b', '2'), 'bt.productName': 'B', 'bt.price': 10 },
+        { ...inventoryItem('VA', 'a', '1'), 'bt.productName': 'A', 'bt.price': 20 }
+    ]));
+    await app.run('loadInventory()');
+    const first = app.run("listSort = 'product'; sortedForList(lastFiltered)");
+    assert.equal(app.run('sortedForList(lastFiltered)'), first, 'same rows and sort reuse the result');
+    assert.deepEqual([...app.run("listSort = 'price-desc'; sortedForList(lastFiltered)")].map(i => i['bt.productName']), ['A', 'B']);
+    assert.deepEqual([...app.run("listSort = 'price-asc'; sortedForList(lastFiltered)")].map(i => i['bt.productName']), ['B', 'A']);
+    app.run('applyFilters()');
+    assert.notEqual(app.run('sortedForList(lastFiltered)'), first, 'new filter results are sorted again');
+});

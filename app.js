@@ -833,29 +833,51 @@ function clearProductFilter() {
     applyFilters();
 }
 
-// Sort functions for the list view; ties fall back to product name, then store.
+// Sort keys for the list view, sorted ascending (null = product name only).
+// Ties fall back to product name, then store number.
 const LIST_SORTS = {
-    product: () => 0,
-    'price-desc': (a, b) => (priceOf(b) ?? -1) - (priceOf(a) ?? -1),
-    'price-asc': (a, b) => (priceOf(a) ?? Infinity) - (priceOf(b) ?? Infinity),
-    quantity: (a, b) => (Number(b['bt.quantity']) || 0) - (Number(a['bt.quantity']) || 0),
-    store: (a, b) => compareStores(a, b),
-    distance: (a, b) => (distanceMiles(a) ?? Infinity) - (distanceMiles(b) ?? Infinity)
+    product: null,
+    'price-desc': item => -(priceOf(item) ?? -1), // unpriced last
+    'price-asc': item => priceOf(item) ?? Infinity,
+    quantity: item => -(Number(item['bt.quantity']) || 0),
+    store: null,
+    distance: item => distanceMiles(item) ?? Infinity
 };
+// Intl.Collator is several times faster than localeCompare on large lists.
+const NAME_COLLATOR = new Intl.Collator();
+const STORE_COLLATOR = new Intl.Collator(undefined, { numeric: true });
+let sortCache = { source: null, sort: null, rows: [] };
 
 function compareStores(a, b) {
-    return String(a['bt.storeId']).localeCompare(String(b['bt.storeId']), undefined, { numeric: true });
+    return STORE_COLLATOR.compare(String(a['bt.storeId']), String(b['bt.storeId']));
 }
 
 function priceOf(item) {
     return formatPrice(item['bt.price']) ? item['bt.price'] : null;
 }
 
+// Sorts the filtered inventory, computing each row's key once. The result is
+// reused until the filters or the sort change.
 function sortedForList(inventory) {
-    const compare = LIST_SORTS[listSort] || LIST_SORTS.product;
-    return [...inventory].sort((a, b) => compare(a, b)
-        || String(a['bt.productName']).localeCompare(String(b['bt.productName']))
-        || compareStores(a, b));
+    if (sortCache.source === inventory && sortCache.sort === listSort) return sortCache.rows;
+    const keyOf = LIST_SORTS[listSort] || null;
+    const byStore = listSort === 'store';
+    const rows = inventory.map(item => ({ item, key: keyOf ? keyOf(item) : 0, name: String(item['bt.productName']) }));
+    rows.sort((a, b) => (a.key - b.key)
+        || (byStore && compareStores(a.item, b.item))
+        || NAME_COLLATOR.compare(a.name, b.name)
+        || compareStores(a.item, b.item));
+    sortCache = { source: inventory, sort: listSort, rows: rows.map(row => row.item) };
+    return sortCache.rows;
+}
+
+// Runs fn once typing pauses, so each keystroke doesn't refilter everything.
+function debounce(fn, ms) {
+    let timer;
+    return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), ms);
+    };
 }
 
 // Draws one table row per product at a store. All values are set as text.
@@ -1174,8 +1196,9 @@ function startApp() {
     document.getElementById('listing-select').addEventListener('change', filterByListing);
     document.getElementById('rare-only').addEventListener('change', filterByDetails);
     document.getElementById('category-select').addEventListener('change', filterByDetails);
-    document.getElementById('price-min').addEventListener('input', filterByDetails);
-    document.getElementById('price-max').addEventListener('input', filterByDetails);
+    const filterByDetailsSoon = debounce(filterByDetails, 300);
+    document.getElementById('price-min').addEventListener('input', filterByDetailsSoon);
+    document.getElementById('price-max').addEventListener('input', filterByDetailsSoon);
     updateListingVisibility(selectedRegion);
     document.getElementById('select-products-button').addEventListener('click', selectAllProducts);
     document.getElementById('clear-products-button').addEventListener('click', clearProductFilter);
@@ -1184,7 +1207,7 @@ function startApp() {
     document.getElementById('view-map-button').addEventListener('click', () => setView('map'));
     document.getElementById('view-list-button').addEventListener('click', () => setView('list'));
     document.getElementById('list-sort').addEventListener('change', sortList);
-    document.getElementById('zip-input').addEventListener('input', filterByLocation);
+    document.getElementById('zip-input').addEventListener('input', debounce(filterByLocation, 300));
     document.getElementById('radius-select').addEventListener('change', filterByLocation);
     let savedView = 'map';
     try {
