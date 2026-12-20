@@ -32,6 +32,31 @@ func TestSelect(t *testing.T) {
 	}
 }
 
+func TestSelectMinPrice(t *testing.T) {
+	rare, err := ParseRareRules([]byte("Buffalo Trace\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := defaultOpts()
+	opts.MinPrice = 60
+	opts.Rare = rare
+	var codes []string
+	for _, it := range Select(parsedSample(t), opts) {
+		codes = append(codes, it.Code)
+	}
+	// Buffalo Trace ($28.99) stays as rare; Blade and Bow has no price.
+	if got := strings.Join(codes, ","); got != "018006,021538,004084" {
+		t.Fatalf("selected %s", got)
+	}
+
+	// Existing cheap products are kept; only new ones are filtered.
+	opts.Rare = RareRules{}
+	out, ch := Merge([]abc.Product{{Code: "018006", Name: "Buffalo Trace"}}, parsedSample(t), opts)
+	if len(out) != 3 || out[1].Code != "018006" || len(ch.Added) != 2 {
+		t.Fatalf("out %+v added %+v", out, ch.Added)
+	}
+}
+
 func TestMerge(t *testing.T) {
 	existing := []abc.Product{
 		{Code: "018006", Name: "Buffalo Trace", Keep: true},                                         // legacy: refreshed + renamed, keep stays
