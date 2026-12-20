@@ -265,3 +265,19 @@ test('index.html has no inline scripts or event handler attributes', () => {
     assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'inline on* event handler attribute');
     assert.match(html, /<script src="app.js"><\/script>/);
 });
+
+test('inventory files are revalidated instead of read from the browser cache', async () => {
+    const calls = [];
+    const app = application(async (url, options) => {
+        calls.push({ url, cache: options && options.cache });
+        return response([inventoryItem('VA', 'p')]);
+    });
+    for (const region of ['VA', 'NC', 'all']) {
+        app.run(`selectedRegion = '${region}'`);
+        await app.run('loadInventory()');
+    }
+    assert.ok(calls.length >= 4, `expected inventory requests, got ${calls.length}`);
+    for (const call of calls) {
+        assert.equal(call.cache, 'no-cache', `${call.url} may be served from the cache`);
+    }
+});
