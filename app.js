@@ -154,51 +154,6 @@ function initMap() {
     loadInventory();
 }
 
-// Loads the VA products file served next to the inventory files and returns
-// a Map of product code to its current details. products.json is optional: if
-// it is missing or malformed the map uses the details saved in each inventory
-// item, so this never throws.
-async function loadProductCatalog() {
-    const catalog = new Map();
-    try {
-        const response = await fetch('products.json', { cache: 'no-cache' });
-        if (!response.ok) return catalog;
-        const products = await response.json();
-        if (!Array.isArray(products)) return catalog;
-        for (const product of products.slice(0, 20000)) {
-            if (!product || typeof product !== 'object' || typeof product.code !== 'string' ||
-                !/^[0-9]{6}$/.test(product.code)) {
-                continue;
-            }
-            catalog.set(product.code, {
-                price: product.price,
-                rare: product.rare === true,
-                size: typeof product.size === 'string' ? product.size.slice(0, 20) : undefined,
-                category: typeof product.category === 'string' ? product.category.slice(0, 60) : undefined
-            });
-        }
-    } catch (error) {
-        console.warn('products.json not loaded; using inventory details:', error);
-    }
-    return catalog;
-}
-
-// Returns inventory with VA items' price, rare, size and category taken from
-// the catalog when their code is listed. NC items are never changed.
-function applyProductCatalog(inventory, catalog) {
-    if (!catalog.size) return inventory;
-    return inventory.map(item => {
-        if (!item || item['bt.state'] !== 'VA') return item;
-        const details = catalog.get(String(item['bt.productId']));
-        if (!details) return item;
-        const updated = { ...item, 'bt.rare': details.rare };
-        if (formatPrice(details.price)) updated['bt.price'] = details.price;
-        if (details.size) updated['bt.size'] = details.size;
-        if (details.category) updated['bt.category'] = details.category;
-        return updated;
-    });
-}
-
 async function loadInventory() {
     const request = ++inventoryRequest;
     let loaded = false;
@@ -706,11 +661,6 @@ function matchesDetailFilters(item) {
     return true;
 }
 
-// Title-cases a price-list heading for display: "AMERICAN WHISKEY" -> "American Whiskey".
-function categoryLabel(category) {
-    return category.toLowerCase().replace(/\b[a-z]/g, letter => letter.toUpperCase());
-}
-
 // Fills the category menu from the loaded inventory, keeping the current
 // choice when it still exists.
 function populateCategorySelector(inventory) {
@@ -898,12 +848,13 @@ function renderList() {
         const storeLabel = item['bt.state'] === 'NC' && item['bt.county']
             ? `#${item['bt.storeId']} (${item['bt.county']} Co., NC)`
             : `#${item['bt.storeId']}`;
-        const storeUrl = safeExternalUrl(item['bt.storeurl']);
+        const storeUrl = storePageUrl(item);
         if (storeUrl) {
+            // A new tab keeps the map's filters and scroll position.
             const link = createTextElement('a', storeLabel);
             link.href = storeUrl;
             link.target = '_blank';
-            link.rel = 'noopener noreferrer';
+            link.rel = 'noopener';
             store.appendChild(link);
         } else {
             store.textContent = storeLabel;
@@ -1015,33 +966,6 @@ function displayInventory(inventory) {
     }
 }
 
-// Build a DOM element whose text is set with textContent, never parsed as HTML.
-// Inventory fields come from scraped third-party pages and APIs.
-function createTextElement(tag, text, className, cssText) {
-    const element = document.createElement(tag);
-    if (className) element.className = className;
-    if (cssText) element.style.cssText = cssText;
-    if (text !== undefined) element.textContent = String(text);
-    return element;
-}
-
-// Only link to absolute https URLs so a scraped value cannot inject javascript: or data: links.
-function safeExternalUrl(value) {
-    try {
-        const url = new URL(String(value));
-        return url.protocol === 'https:' ? url.href : null;
-    } catch (error) {
-        return null;
-    }
-}
-
-// Price-list price as "$82.99", or null when missing or implausible.
-function formatPrice(value) {
-    const price = Number(value);
-    if (!Number.isFinite(price) || price <= 0 || price > 100000) return null;
-    return `$${price.toFixed(2)}`;
-}
-
 function showInfoWindow(marker, store) {
     const content = createTextElement('div', undefined, 'info-window');
     content.appendChild(createTextElement('h3', `Store #${store.storeId}`));
@@ -1050,6 +974,15 @@ function showInfoWindow(marker, store) {
     if (store.state === 'NC' && store.county) {
         content.appendChild(createTextElement('p', `${store.county} County, ${store.state}`, '',
             'color: #526570; font-size: 14px; margin: 5px 0 15px 0;'));
+    }
+
+    const storeUrl = storePageUrl(store.items[0]);
+    if (storeUrl) {
+        const link = createTextElement('a', 'Store page: full inventory and refresh', 'store-link');
+        link.href = storeUrl;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        content.appendChild(link);
     }
 
     store.items.forEach(item => {
@@ -1099,15 +1032,6 @@ function showInfoWindow(marker, store) {
         productRow.appendChild(createTextElement('span', 'Product ID:', 'info-label'));
         productRow.appendChild(createTextElement('span', item['bt.productId'], 'info-value'));
         entry.appendChild(productRow);
-
-        const storeUrl = safeExternalUrl(item['bt.storeurl']);
-        if (storeUrl) {
-            const link = createTextElement('a', 'View on ABC Website', 'store-link');
-            link.href = storeUrl;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            entry.appendChild(link);
-        }
 
         content.appendChild(entry);
     });
