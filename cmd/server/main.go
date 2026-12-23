@@ -20,7 +20,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -204,7 +203,9 @@ func (s *server) handleFile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	f, err := os.Open(filepath.Join(s.dir, name))
+	// OpenInRoot refuses paths that leave -dir, including through symlinks,
+	// so a link named like an asset can't serve files from elsewhere.
+	f, err := os.OpenInRoot(s.dir, name)
 	if err != nil {
 		http.NotFound(w, r)
 		return

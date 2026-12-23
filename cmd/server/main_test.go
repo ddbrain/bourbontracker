@@ -253,3 +253,26 @@ func TestRefreshProgress(t *testing.T) {
 		t.Fatalf("status: %s", rec.Body)
 	}
 }
+
+func TestDoesNotFollowSymlinksOutOfDir(t *testing.T) {
+	s, h := newTestServer(t)
+	outside := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{
+		"evil.svg":          outside,       // asset name pointing outside -dir
+		"inventory-nc.json": "/etc/passwd", // allowlisted page file pointing outside
+		"inside.svg":        "logo.svg",    // relative link inside -dir: allowed
+	} {
+		if err := os.Symlink(target, filepath.Join(s.dir, name)); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+	}
+	for path, want := range map[string]int{"/evil.svg": 404, "/inventory-nc.json": 404, "/inside.svg": 200} {
+		rec := do(h, "GET", path, nil)
+		if rec.Code != want || strings.Contains(rec.Body.String(), "secret") || strings.Contains(rec.Body.String(), "root:") {
+			t.Errorf("GET %s = %d %q, want %d", path, rec.Code, rec.Body.String(), want)
+		}
+	}
+}
