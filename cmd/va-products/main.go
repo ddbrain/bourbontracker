@@ -23,6 +23,11 @@ import (
 	"github.com/ddbrain/bourbontracker/pkg/va/pricelist"
 )
 
+// defaultMinPrice keeps the quarterly update from adding everyday bottles:
+// new bottles under $60 are skipped unless a rare-names rule matches.
+// products.json was trimmed the same way (non-rare bottles under $60 removed).
+const defaultMinPrice = 60
+
 const downloadsPage = "https://www.abc.virginia.gov/products/products-faqs/product-downloads"
 
 func main() {
@@ -40,7 +45,7 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) error {
 	productsFile := flags.String("products", "products.json", "products.json to update (created if missing)")
 	categories := flags.String("categories", strings.Join(pricelist.DefaultCategories, ","), "Comma-separated price-list headings to include")
 	minSize := flags.String("min-size", pricelist.DefaultMinSize, "Smallest bottle to include, e.g. 375ml or 1L")
-	minPrice := flags.Float64("min-price", 0, "Skip bottles priced below this (e.g. 99.99) unless the -rare-names rules match; 0 = no limit. Existing products are kept")
+	minPrice := flags.Float64("min-price", defaultMinPrice, "Skip new bottles priced below this unless the -rare-names rules match; 0 = no limit. Existing products are kept")
 	dryRun := flags.Bool("dry-run", false, "Show the changes without writing products.json")
 	verbose := flags.Bool("v", false, "List every added and renamed product")
 	markRare := flags.String("mark-rare", "", "Comma-separated product codes to flag as rare (edits -products only; no price list needed)")

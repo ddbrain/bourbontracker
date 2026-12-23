@@ -94,7 +94,7 @@ func TestDryRunWritesNothing(t *testing.T) {
 
 func TestCreatesMissingProductsFile(t *testing.T) {
 	dir := setup(t, "")
-	if _, _, err := runIn(t, dir, q4, "-min-size", "50ml", "-categories", "american whiskey,moonshine"); err != nil {
+	if _, _, err := runIn(t, dir, q4, "-min-size", "50ml", "-categories", "american whiskey,moonshine", "-min-price", "0"); err != nil {
 		t.Fatal(err)
 	}
 	products, err := abc.LoadProducts(filepath.Join(dir, "products.json"))
@@ -233,6 +233,34 @@ func TestMinPriceKeepsRareBottles(t *testing.T) {
 	}
 	products, _ := abc.LoadProducts(filepath.Join(dir, "products.json"))
 	if len(products) != 1 || products[0].Code != "021538" || !products[0].Rare {
+		t.Fatalf("products: %+v", products)
+	}
+}
+
+func TestDefaultMinPriceSkipsEverydayBottles(t *testing.T) {
+	// No -min-price: new bottles under $60 are skipped unless a rare rule matches.
+	dir := setup(t, "")
+	out, errOut, err := runIn(t, dir, q4)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	if !strings.Contains(out, "priced $60.00 and up or rare by name: 1 products (1 cheaper skipped)") {
+		t.Fatalf("output:\n%s", out)
+	}
+	products, _ := abc.LoadProducts(filepath.Join(dir, "products.json"))
+	if len(products) != 1 || products[0].Code != "021538" {
+		t.Fatalf("products: %+v", products)
+	}
+
+	// A rare-names rule still lets a cheap bottle in.
+	dir = setup(t, "")
+	rules := filepath.Join(dir, "rare-names.txt")
+	os.WriteFile(rules, []byte("Buffalo Trace\n"), 0o644)
+	if _, errOut, err := runIn(t, dir, q4, "-rare-names", rules); err != nil {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	products, _ = abc.LoadProducts(filepath.Join(dir, "products.json"))
+	if len(products) != 2 || products[0].Code != "018006" || !products[0].Rare {
 		t.Fatalf("products: %+v", products)
 	}
 }
