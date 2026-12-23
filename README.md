@@ -127,7 +127,7 @@ VA ABC publishes a price list every quarter. To turn it into `products.json`:
    ```
 It uses the price list with the newest "Reported as of" date, and warns if a newer quarter has probably been published. By default it selects every whiskey heading (American, blended, Canadian, Irish, other, scotch; not moonshine) at 375ml and up. Change that with `-categories` and `-min-size`.
 
-To track only pricier bottles, add `-min-price`. For example, `go run ./cmd/va-products -min-price 99.99` adds bottles priced $99.99 and up, plus any cheaper bottle matching a rule in `rare-names.txt`. VA ABC sells allocated bottles (Blanton's, Weller, E.H. Taylor) at MSRP, often under $99. On the Q4 2026 list this gives about 490 whiskeys, 3 requests per store instead of 10. The cutoff only limits what gets added: bottles already in `products.json` are never removed, so to shrink the list, restore the smaller file first (e.g. `git checkout products.json`).
+New bottles priced under $60 are skipped by default, unless their name matches a rule in `rare-names.txt`, so the quarterly update doesn't refill the list with everyday bottles. (`products.json` was trimmed the same way: non-rare bottles under $60 were removed, leaving about 890.) Change the floor with `-min-price`, for example `-min-price 99.99` for pricier bottles only, or `-min-price 0` to add every bottle. VA ABC sells allocated bottles (Blanton's, Weller, E.H. Taylor) at MSRP, often under $60, so mark those rare to keep them. The floor only limits what gets added: bottles already in `products.json` are never removed by `va-products`.
 
 The merge never deletes anything or changes a code's status:
 - New codes are added.
